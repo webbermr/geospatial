@@ -1,0 +1,104 @@
+{
+  "mcpServers": {
+    "census-geo": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/server.py"
+      ]
+    },
+    "census-health": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/health_server.py"
+      ]
+    },
+    "census-weather": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/weather_server.py"
+      ]
+    },
+    "census-datacenters": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/datacenter_server.py"
+      ]
+    },
+    "census-elections": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/election_server.py"
+      ]
+    },
+    "census-hurricanes": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/hurricane_server.py"
+      ]
+    },
+    "census-earthquakes": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/earthquake_server.py"
+      ]
+    },
+    "census-tornadoes": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/tornado_server.py"
+      ]
+    },
+    "census-powerplants": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/powerplant_server.py"
+      ]
+    },
+    "census-migration": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "/Users/mark/Coding/geospatial",
+        "python",
+        "mcp_server/migration_server.py"
+      ]
+    }
+  }
+}

@@ -1,0 +1,2083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Almanac — US data explorer</title>
+  <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <style>
+    html, body { margin: 0; height: 100%; font-family: system-ui, sans-serif; }
+    #map { position: absolute; inset: 0; }
+    #mapB { position: absolute; inset: 0; display: none; z-index: 1; }
+    #swipe-divider { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff;
+      box-shadow: 0 0 0 1px rgba(0,0,0,.35); cursor: ew-resize; z-index: 2; display: none; }
+    #swipe-divider .kn { position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px;
+      border-radius: 50%; background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,.45); color: #333;
+      display: flex; align-items: center; justify-content: center; font-size: 14px; }
+    .swipe-label { position: absolute; top: 58px; z-index: 2; background: rgba(255,255,255,.92); padding: 2px 9px;
+      border-radius: 4px; font-size: 12px; font-weight: 600; display: none; box-shadow: 0 1px 4px rgba(0,0,0,.2);
+      transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+    #swipe-legend-b { left: 12px; bottom: 24px; display: none; }
+    #swipe-toggle { margin-left: 12px; cursor: pointer; border: 1px solid #bbb; background: #f3f6fa; border-radius: 4px; padding: 2px 8px; }
+    #swipe-toggle.on { background: #2a5a5b; color: #fff; border-color: #2a5a5b; }
+    #swipe-wrap { margin-left: 6px; }
+    .panel {
+      position: absolute; z-index: 1; background: rgba(255,255,255,.95);
+      border-radius: 8px; box-shadow: 0 1px 6px rgba(0,0,0,.25); padding: 10px 14px;
+    }
+    #crumbs { top: 12px; left: 12px; font-size: 14px; }
+    #crumbs a { color: #08519c; cursor: pointer; text-decoration: none; }
+    #crumbs a:hover { text-decoration: underline; }
+    #crumbs .sep { color: #999; margin: 0 6px; }
+    #crumbs .cur { font-weight: 600; }
+    #controls { top: 54px; left: 12px; font-size: 13px; }
+    #controls label { color: #555; margin-right: 6px; }
+    #controls select, #controls button { font-size: 13px; padding: 2px 4px; }
+    #year-wrap { margin-left: 12px; }
+    #view-toggle, #flood-toggle, #dc-toggle, #dc-mode, #dots-toggle, #dots-mode, #hurri-toggle, #commute-toggle, #commute-dir, #quake-toggle, #brush-toggle, #terrain-toggle, #tornado-toggle, #tornado-play, #plant-toggle, #migration-toggle, #migration-dir, #threed-toggle, #reset-btn { margin-left: 12px;
+      cursor: pointer; border: 1px solid #bbb; background: #f3f6fa; border-radius: 4px; padding: 2px 8px; }
+    #dc-mode, #dots-mode, #commute-dir, #tornado-play, #migration-dir { margin-left: 6px; }
+    #flood-toggle.on, #dc-toggle.on, #dots-toggle.on, #hurri-toggle.on, #commute-toggle.on, #quake-toggle.on, #brush-toggle.on, #terrain-toggle.on, #tornado-toggle.on, #tornado-play.on, #plant-toggle.on, #migration-toggle.on, #threed-toggle.on, #play-btn.on { background: #08519c; color: #fff; border-color: #08519c; }
+    #plant-wrap { margin-left: 6px; }
+    #plant-legend { top: 132px; left: 12px; display: none; font-size: 12px; }
+    #plant-legend .title { font-weight: 600; margin-bottom: 4px; }
+    #plant-legend .row { display: flex; align-items: center; gap: 6px; line-height: 1.5; }
+    #plant-legend .dot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+    #brush-wrap { margin-left: 6px; }
+    #brush-readout { top: 132px; left: 12px; display: none; font-size: 12px; max-width: 220px; }
+    /* Control-bar dropdown menus (Overlays / View) */
+    .menu { position: relative; display: inline-block; margin-left: 12px; }
+    .menu > .menu-trigger { cursor: pointer; border: 1px solid #bbb; background: #f3f6fa; border-radius: 4px; padding: 2px 8px; font-size: 13px; }
+    .menu > .menu-trigger.active { background: #08519c; color: #fff; border-color: #08519c; }
+    .menu-pop { position: absolute; top: 100%; left: 0; margin-top: 5px; background: #fff; border: 1px solid #ccc;
+      border-radius: 6px; box-shadow: 0 3px 12px rgba(0,0,0,.22); padding: 6px; display: none; flex-direction: column;
+      gap: 4px; z-index: 6; white-space: nowrap; }
+    .menu.open .menu-pop { display: flex; }
+    .menu-pop button { margin: 0 !important; width: 100%; text-align: left; }
+    #commute-hint, #migration-hint { position: absolute; top: 92px; left: 12px; display: none; font-size: 12px; color: #08519c; max-width: 230px; }
+    #bivariate-toggle { margin-left: 12px; cursor: pointer; border: 1px solid #bbb; background: #f3f6fa; border-radius: 4px; padding: 2px 8px; }
+    #bivariate-toggle.on { background: #2a5a5b; color: #fff; border-color: #2a5a5b; }
+    #metric2-wrap { margin-left: 6px; }
+    #quake-wrap { margin-left: 6px; }
+    #quake-legend { position: absolute; top: 132px; left: 12px; display: none; font-size: 12px; }
+    #quake-legend .title { font-weight: 600; margin-bottom: 4px; }
+    #quake-legend .row { display: flex; align-items: center; gap: 6px; line-height: 1.6; }
+    #quake-legend .dot { border-radius: 50%; display: inline-block; flex: 0 0 auto; }
+    #hurri-wrap { margin-left: 8px; }
+    #dot-legend { position: absolute; top: 132px; left: 12px; display: none; font-size: 12px; }
+    #dot-legend .title { font-weight: 600; margin-bottom: 4px; }
+    #dot-legend .row { display: flex; align-items: center; gap: 6px; line-height: 1.5; }
+    #dot-legend .dotswatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    #hurri-hud, #tornado-hud { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 2;
+      text-align: center; pointer-events: none; display: none; }
+    #hurri-clock, #tornado-clock { font-size: 26px; font-weight: 700; color: #08519c; text-shadow: 0 0 10px #fff, 0 0 10px #fff, 0 0 10px #fff; }
+    #tornado-clock { color: #555; }
+    #hurri-cats, #tornado-cats { display: inline-flex; gap: 10px; justify-content: center; margin-top: 4px; font-size: 11px;
+      background: rgba(255,255,255,.78); padding: 3px 9px; border-radius: 4px; }
+    #hurri-cats span, #tornado-cats span { display: inline-flex; align-items: center; gap: 3px; }
+    #hurri-cats i, #tornado-cats i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+    #play-btn { margin-left: 12px; cursor: pointer; border: 1px solid #bbb; background: #f3f6fa; border-radius: 4px; padding: 2px 8px; }
+    #election-year-wrap { margin-left: 12px; }
+    #play-year { position: absolute; bottom: 28px; left: 50%; transform: translateX(-50%); z-index: 2;
+      font-size: 52px; font-weight: 700; color: #08519c; display: none; pointer-events: none;
+      text-shadow: 0 0 10px #fff, 0 0 10px #fff, 0 0 10px #fff; }
+    #info { top: 54px; right: 12px; min-width: 210px; max-width: 250px; max-height: 78vh; overflow-y: auto; }
+    #info .name { font-weight: 600; font-size: 15px; margin-bottom: 4px; }
+    #info .ghdr { cursor: pointer; font-weight: 600; font-size: 12px; color: #08519c;
+      padding: 4px 0 1px; user-select: none; border-top: 1px solid #eee; margin-top: 2px; }
+    #info .ghdr:first-of-type { border-top: 0; margin-top: 0; }
+    #info .mrow { display: flex; justify-content: space-between; gap: 14px; font-size: 13px; padding: 1px 0; }
+    #info .mrow span { color: #666; }
+    #info .mrow.cur { background: #eef4fb; margin: 0 -6px; padding: 1px 6px; border-radius: 4px; }
+    #info .mrow.cur b { color: #08519c; }
+    #info .hint { font-size: 12px; color: #777; margin-top: 6px; }
+    #legend { bottom: 24px; right: 12px; font-size: 12px; }
+    #legend .row { display: flex; align-items: center; margin: 2px 0; }
+    #legend .swatch { width: 16px; height: 16px; margin-right: 8px; border: 1px solid #aaa; }
+    #legend .title { font-weight: 600; margin-bottom: 4px; }
+    .inset { position: absolute; z-index: 1; background: #fff; border: 1px solid #bbb;
+      border-radius: 6px; box-shadow: 0 1px 6px rgba(0,0,0,.25); overflow: hidden; }
+    .inset .map { width: 100%; height: 100%; }
+    .inset .tag { position: absolute; top: 2px; left: 6px; z-index: 2; font-size: 11px;
+      font-weight: 600; color: #333; pointer-events: none; text-shadow: 0 0 3px #fff; }
+    #inset-ak { left: 12px; bottom: 130px; width: 190px; height: 140px; }
+    #inset-hi { left: 12px; bottom: 24px; width: 190px; height: 96px; }
+
+    /* ---- Map is full-bleed; chat + result cards float over it ---------- */
+    /* Shared header for every floating card (chat + result overlays). */
+    .card-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; border-bottom: 1px solid #eee; font-weight: 600;
+      font-size: 13px; background: #f7f9fc; cursor: move; user-select: none;
+    }
+    .card-head .title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .card-head .x { cursor: pointer; color: #888; font-size: 18px; line-height: 1; padding: 0 2px; }
+    .card-head .x:hover { color: #b00; }
+
+    #chat {
+      position: absolute; right: 12px; bottom: 12px; z-index: 4; width: 350px;
+      max-height: 58vh; display: none; flex-direction: column; background: #fff;
+      border-radius: 10px; box-shadow: 0 2px 16px rgba(0,0,0,.28); overflow: hidden;
+    }
+    body.chat-open #chat { display: flex; }
+    #chat-log { flex: 1; overflow-y: auto; padding: 12px; }
+    .msg { margin-bottom: 12px; font-size: 13px; line-height: 1.45; }
+    .msg.user { text-align: right; }
+    .msg.user .bubble {
+      display: inline-block; background: #08519c; color: #fff;
+      padding: 6px 10px; border-radius: 12px 12px 2px 12px; max-width: 85%; text-align: left;
+    }
+    .msg.bot .summary { color: #222; }
+    .msg.bot .summary h1, .msg.bot .summary h2, .msg.bot .summary h3 { font-size: 14px; margin: 8px 0 4px; }
+    .msg.bot .summary p { margin: 6px 0; }
+    .msg.err { color: #b00; font-size: 12px; }
+    .typing { color: #888; font-size: 12px; }
+    #chat-form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid #eee; }
+    #chat-input {
+      flex: 1; resize: none; font: inherit; font-size: 13px; padding: 6px 8px;
+      border: 1px solid #ccc; border-radius: 6px; height: 38px;
+    }
+    #chat-send {
+      border: 0; background: #08519c; color: #fff; border-radius: 6px;
+      padding: 0 14px; cursor: pointer; font-size: 13px;
+    }
+    #chat-send:disabled { background: #9bb6d6; cursor: default; }
+    #chat-toggle {
+      position: absolute; bottom: 12px; right: 12px; z-index: 4; cursor: pointer;
+      border: 0; background: #08519c; color: #fff; border-radius: 8px;
+      padding: 10px 14px; font-size: 13px; box-shadow: 0 1px 6px rgba(0,0,0,.25);
+    }
+    body.chat-open #chat-toggle { display: none; }
+
+    /* Floating result overlays — one card each for the table and every chart. */
+    #overlays { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+    .ov-card {
+      position: absolute; pointer-events: auto; background: #fff; border-radius: 10px;
+      box-shadow: 0 2px 16px rgba(0,0,0,.28); overflow: hidden; width: 360px;
+      display: flex; flex-direction: column;
+      min-width: 240px; min-height: 160px; max-width: 92vw; max-height: 88vh;
+    }
+    .ov-card .card-body { padding: 8px 12px 12px; flex: 1 1 auto; overflow: auto; }
+    /* Dedicated resize grip (kept above the scrollable body so it's always grabbable). */
+    .ov-resize { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; z-index: 6;
+      cursor: nwse-resize; background: linear-gradient(135deg, transparent 0 45%, #aaa 45% 55%, transparent 55% 70%, #aaa 70% 80%, transparent 80%); }
+    .ov-card table { border-collapse: collapse; width: 100%; font-size: 12px; }
+    .ov-card th, .ov-card td { border: 1px solid #ddd; padding: 3px 6px; text-align: left; }
+    .ov-card th { background: #f3f6fa; position: sticky; top: 0; }
+    .ov-card td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .ov-card tr.clickable { cursor: pointer; }
+    .ov-card tr.clickable:hover td { background: #eef4fb; }
+    .ov-card tr.clickable td:first-child::after { content: ' ⤤'; color: #08519c; opacity: .5; }
+    .chart { width: 100%; height: 100%; min-height: 220px; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div id="mapB"></div>
+  <div id="swipe-divider"><span class="kn">⇿</span></div>
+  <div id="swipe-label-a" class="swipe-label"></div>
+  <div id="swipe-label-b" class="swipe-label"></div>
+  <div id="swipe-legend-b" class="panel"></div>
+  <div id="crumbs" class="panel"></div>
+  <div id="controls" class="panel">
+    <label for="metric">Color by</label>
+    <select id="metric"></select>
+    <span id="year-wrap" style="display:none"><label for="year">Year</label><select id="year"></select></span>
+    <span id="election-year-wrap" style="display:none"><label for="election-year">Election</label><select id="election-year"></select></span>
+    <button id="play-btn" style="display:none" title="Animate across the available years">▶ Play</button>
+    <button id="view-toggle" style="display:none">Show places</button>
+
+    <div class="menu"><button class="menu-trigger" type="button">Overlays ▾</button>
+      <div class="menu-pop">
+        <button id="flood-toggle" title="FEMA flood hazard zones">🌊 Flood zones</button>
+        <button id="dc-toggle" title="Data center locations (OpenStreetMap)">🖥 Data centers</button>
+        <button id="dots-toggle" title="Dot-density map: one dot per N people / voters">⣿ Dots</button>
+        <button id="commute-toggle" title="County-to-county commuting flows (ACS 2016–2020)">➹ Commutes</button>
+        <button id="migration-toggle" title="County-to-county migration flows (IRS 2021–2022)">⇄ Migration</button>
+        <button id="quake-toggle" title="US earthquakes M4.5+ since 2000 (USGS)">⊕ Earthquakes</button>
+        <button id="hurri-toggle" title="Animated hurricane tracks (NOAA HURDAT2)">🌀 Hurricanes</button>
+        <button id="tornado-toggle" title="Tornado tracks by year (NOAA SPC)">🌪 Tornadoes</button>
+        <button id="plant-toggle" title="US power plants by fuel & capacity (WRI)">⚡ Power plants</button>
+      </div>
+    </div>
+    <div class="menu"><button class="menu-trigger" type="button">View ▾</button>
+      <div class="menu-pop">
+        <button id="bivariate-toggle" title="Color by two metrics at once (bivariate map)">▦ Bivariate</button>
+        <button id="swipe-toggle" title="Swipe to compare two metrics side by side">⇿ Swipe</button>
+        <button id="brush-toggle" title="Spotlight & summarize regions near the cursor">◎ Brush</button>
+        <button id="threed-toggle" title="Extrude the colored metric in 3D">⛰ 3D</button>
+        <button id="terrain-toggle" title="Drape the map over real elevation (3D terrain)">🏔 Terrain</button>
+      </div>
+    </div>
+
+    <!-- Contextual sub-controls — appear in the bar only when their feature is active. -->
+    <span id="metric2-wrap" style="display:none"><label for="metric2">vs</label><select id="metric2"></select></span>
+    <span id="swipe-wrap" style="display:none"><label for="swipe-metric">vs</label><select id="swipe-metric"></select></span>
+    <button id="dc-mode" style="display:none" title="Switch between individual points and a density heatmap">Density</button>
+    <button id="dots-mode" style="display:none" title="Switch between race/ethnicity and party dots">By party</button>
+    <button id="commute-dir" style="display:none" title="Outbound = where residents work; Inbound = where workers live">Outbound</button>
+    <button id="migration-dir" style="display:none" title="Inbound = where new residents came from; Outbound = where movers went">Inbound</button>
+    <span id="quake-wrap" style="display:none"><label for="quake-mag">Min M</label><select id="quake-mag"><option value="4.5">4.5+</option><option value="5">5+</option><option value="6">6+</option><option value="7">7+</option></select></span>
+    <span id="brush-wrap" style="display:none"><label for="brush-radius">Radius</label><select id="brush-radius"><option value="50">50 km</option><option value="100">100 km</option><option value="150" selected>150 km</option><option value="300">300 km</option></select></span>
+    <span id="hurri-wrap" style="display:none"><label for="hurri-year">Season</label><select id="hurri-year"></select><label for="hurri-storm" style="margin-left:8px">Storm</label><select id="hurri-storm"><option value="">All storms</option></select><label for="hurri-speed" style="margin-left:8px">Speed</label><select id="hurri-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></span>
+    <span id="tornado-wrap" style="display:none"><label for="tornado-year">Year</label><select id="tornado-year"></select><button id="tornado-play" title="Animate the year filling up">▶ Play year</button><label for="tornado-speed" style="margin-left:8px">Speed</label><select id="tornado-speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></span>
+    <span id="plant-wrap" style="display:none"><label for="plant-mw">Min MW</label><select id="plant-mw"><option value="0">All</option><option value="100">100+</option><option value="500">500+</option><option value="1000">1000+</option></select></span>
+
+    <button id="reset-btn" title="Clear shading and return to the US view">↺ Reset</button>
+  </div>
+  <div id="info" class="panel"><div class="name">Hover a region</div></div>
+  <div id="legend" class="panel"></div>
+  <div id="flood-hint" class="panel" style="display:none; top:92px; left:12px; font-size:12px; color:#08519c;">🌊 Zoom in to load flood zones</div>
+  <div id="dot-legend" class="panel"></div>
+  <div id="hurri-hud"><div id="hurri-clock"></div><div id="hurri-cats"></div></div>
+  <div id="tornado-hud"><div id="tornado-clock"></div><div id="tornado-cats"></div></div>
+  <div id="commute-hint" class="panel"></div>
+  <div id="migration-hint" class="panel"></div>
+  <div id="quake-legend" class="panel"></div>
+  <div id="brush-readout" class="panel"></div>
+  <div id="plant-legend" class="panel"></div>
+  <div id="play-year"></div>
+  <div id="inset-ak" class="inset"><span class="tag">Alaska</span><div class="map"></div></div>
+  <div id="inset-hi" class="inset"><span class="tag">Hawaii</span><div class="map"></div></div>
+
+  <div id="overlays"></div>
+
+  <button id="chat-toggle">💬 Ask Almanac</button>
+  <div id="chat">
+    <div class="card-head" id="chat-head"><span class="title">Almanac — ask about any US place</span><span class="x" id="chat-close">×</span></div>
+    <div id="chat-log"></div>
+    <form id="chat-form">
+      <textarea id="chat-input" placeholder="e.g. Highest flood-risk counties in Florida"></textarea>
+      <button id="chat-send" type="submit">Send</button>
+    </form>
+  </div>
+
+<script>
+function showError(msg) {
+  document.getElementById('info').innerHTML =
+    `<div class="name" style="color:#b00">Error</div><div style="font-size:12px">${msg}</div>`;
+}
+window.addEventListener('error', e => showError(e.message));
+window.addEventListener('unhandledrejection', e => showError('promise: ' + (e.reason?.message || e.reason)));
+
+const COLORS = ['#eff3ff', '#bdd7e7', '#6baed6', '#3182bd', '#08519c'];
+const REDS = ['#fee5d9', '#fcae91', '#fb6a4a', '#de2d26', '#a50f15'];   // % Republican
+// Temperature heat scale: cold = light blue ... hot = dark red.
+const HEAT = ['#e0f3f8', '#abd9e9', '#fee090', '#fdae61', '#f46d43', '#d73027', '#a50026'];
+const NO_DATA = '#e0e0e0';
+
+// Metrics the choropleth can show. prop = GeoJSON property; fmt = display format.
+const dollars = v => '$' + Math.round(v).toLocaleString('en-US');
+const pct = v => v.toFixed(1) + '%';
+const count = v => v.toLocaleString('en-US');
+const degF = v => v.toFixed(1) + '°F';
+const inches = v => v.toFixed(1) + ' in';
+const score = v => v.toFixed(1);          // FEMA risk score 0-100
+const METRICS = {
+  pop:           { label: 'Population (2020 census)', prop: 'pop',             fmt: count },
+  density:       { label: 'Population density (/mi²)', prop: 'density',         fmt: v => count(Math.round(v)) },
+  income:        { label: 'Median household income',  prop: 'income',          fmt: dollars },
+  home_value:    { label: 'Median home value',        prop: 'home_value',      fmt: dollars },
+  rent:          { label: 'Median gross rent',        prop: 'rent',            fmt: v => dollars(v) + '/mo' },
+  poverty_rate:  { label: 'Poverty rate',             prop: 'poverty_rate',    fmt: pct },
+  homeownership: { label: 'Homeownership rate',       prop: 'homeownership',   fmt: pct },
+  unemployment:  { label: 'Unemployment rate',        prop: 'unemployment',    fmt: pct },
+  uninsured_rate:{ label: '% without health insurance', prop: 'uninsured_rate',fmt: pct },
+  pct_bachelors: { label: "% bachelor's degree+",     prop: 'pct_bachelors',   fmt: pct },
+  pct_foreign_born:{ label: '% foreign-born',         prop: 'pct_foreign_born',fmt: pct },
+  median_age:    { label: 'Median age',               prop: 'median_age',      fmt: v => v.toFixed(1) + ' yrs' },
+  pop_acs:       { label: 'Population (ACS estimate)', prop: 'pop_acs',         fmt: count },
+  mean_commute:  { label: 'Mean commute to work',     prop: 'mean_commute',    fmt: v => v.toFixed(1) + ' min' },
+  pct_work_from_home:{ label: '% work from home',     prop: 'pct_work_from_home', fmt: pct },
+  rent_burden:   { label: '% renters cost-burdened',  prop: 'rent_burden',     fmt: pct },
+  pct_broadband: { label: '% with broadband',         prop: 'pct_broadband',   fmt: pct },
+  pct_hispanic:  { label: '% Hispanic or Latino',     prop: 'pct_hispanic',    fmt: pct },
+  pct_white:     { label: '% White (non-Hispanic)',   prop: 'pct_white',       fmt: pct },
+  pct_black:     { label: '% Black (non-Hispanic)',   prop: 'pct_black',       fmt: pct },
+  pct_asian:     { label: '% Asian (non-Hispanic)',   prop: 'pct_asian',       fmt: pct },
+  gini:          { label: 'Income inequality (Gini)', prop: 'gini',            fmt: v => v.toFixed(3) },
+  // CDC PLACES health measures (county/place/tract only; null = grey elsewhere).
+  obesity:         { label: 'Obesity',                  prop: 'obesity',         fmt: pct, group: 'Health' },
+  diabetes:        { label: 'Diabetes',                 prop: 'diabetes',        fmt: pct, group: 'Health' },
+  bphigh:          { label: 'High blood pressure',      prop: 'bphigh',          fmt: pct, group: 'Health' },
+  smoking:         { label: 'Current smoking',          prop: 'smoking',         fmt: pct, group: 'Health' },
+  no_activity:     { label: 'No physical activity',     prop: 'no_activity',     fmt: pct, group: 'Health' },
+  mental_distress: { label: 'Frequent mental distress', prop: 'mental_distress', fmt: pct, group: 'Health' },
+  poor_health:     { label: 'Fair/poor health',         prop: 'poor_health',     fmt: pct, group: 'Health' },
+  asthma:          { label: 'Current asthma',           prop: 'asthma',          fmt: pct, group: 'Health' },
+  copd:            { label: 'COPD',                      prop: 'copd',            fmt: pct, group: 'Health' },
+  uninsured_adults:{ label: 'Uninsured adults (18-64)', prop: 'uninsured_adults',fmt: pct, group: 'Health' },
+  checkup:         { label: 'Routine checkup',          prop: 'checkup',         fmt: pct, group: 'Health' },
+  disability:      { label: 'Any disability',           prop: 'disability',      fmt: pct, group: 'Health' },
+  // Weather / climate (state & county; state = estimate). FEMA risk = 0-100.
+  temp_avg:            { label: 'Avg temperature',        prop: 'temp_avg',            fmt: degF,   group: 'Weather', colors: HEAT },
+  precip_annual:       { label: 'Annual precipitation',   prop: 'precip_annual',       fmt: inches, group: 'Weather' },
+  snow_annual:         { label: 'Annual snowfall',        prop: 'snow_annual',         fmt: inches, group: 'Weather' },
+  riverine_flood_risk: { label: 'Riverine flood risk',    prop: 'riverine_flood_risk', fmt: score,  group: 'Weather' },
+  coastal_flood_risk:  { label: 'Coastal flood risk',     prop: 'coastal_flood_risk',  fmt: score,  group: 'Weather' },
+  hurricane_risk:      { label: 'Hurricane risk',         prop: 'hurricane_risk',      fmt: score,  group: 'Weather' },
+  tornado_risk:        { label: 'Tornado risk',           prop: 'tornado_risk',        fmt: score,  group: 'Weather' },
+  heat_wave_risk:      { label: 'Heat-wave risk',         prop: 'heat_wave_risk',      fmt: score,  group: 'Weather', colors: HEAT },
+  wildfire_risk:       { label: 'Wildfire risk',          prop: 'wildfire_risk',       fmt: score,  group: 'Weather', colors: HEAT },
+  winter_weather_risk: { label: 'Winter-weather risk',    prop: 'winter_weather_risk', fmt: score,  group: 'Weather' },
+  // Infrastructure (OSM data centers; state & county)
+  dc_count: { label: 'Data centers (count)', prop: 'dc_count', fmt: count, group: 'Infrastructure' },
+  // Elections (presidential; state & county; loaded per election year)
+  margin:  { label: 'Margin (Dem–Rep)', prop: 'margin', group: 'Elections', election: true, diverging: true,
+             fmt: v => (v >= 0 ? 'D+' : 'R+') + Math.abs(v).toFixed(1) },
+  pct_dem: { label: '% Democratic',     prop: 'pct_dem', group: 'Elections', election: true, fmt: pct },
+  pct_gop: { label: '% Republican',     prop: 'pct_gop', group: 'Elections', election: true, fmt: pct, colors: REDS },
+};
+// Fixed diverging red↔blue scale for election margin (R ← even → D).
+const DIVERGING = {
+  breaks: [-40, -20, -5, 5, 20, 40],
+  colors: ['#b2182b', '#ef8a62', '#fddbc7', '#f7f7f7', '#d1e5f0', '#67a9cf', '#2166ac'],
+  labels: ['Strong R', 'R', 'Lean R', 'Even', 'Lean D', 'D', 'Strong D'],
+};
+let currentMetric = 'pop';
+let bivOn = false, metric2 = 'pct_bachelors';   // bivariate (two-metric) map
+let swipeOn = false, mapB = null, swipeMetric = 'pct_bachelors', swipeX = 0;   // swipe compare
+let brushOn = false, brushRadiusKm = 150, brushPos = null, brushCent = null, brushedIds = [];   // brushing
+let terrainOn = false;   // 3D terrain
+let currentData = null;
+const stateNames = {};   // stateFips -> name, cached from the national view
+let pinnedIds = [];      // geoids currently highlighted by the chat panel
+
+const baseStyle = () => ({
+  version: 8,
+  sources: { carto: {
+    type: 'raster',
+    tiles: ['https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png'],
+    tileSize: 256, attribution: '© OpenStreetMap, © CARTO'
+  }},
+  layers: [{ id: 'basemap', type: 'raster', source: 'carto' }]
+});
+
+const map = new maplibregl.Map({
+  container: 'map', style: baseStyle(), center: [-96, 38], zoom: 3.4
+});
+
+// ---- Navigation stack. Each frame: {label, url, drill, view?} -------------
+// `region` = the area the user has drilled INTO (used as the chat's default
+// location). National view has none; a state's counties/places view → that
+// state; a county's tracts view → that county.
+const ROOT = {
+  label: 'United States', level: 'state', region: null,
+  url: '/api/states',
+  view: { center: [-96, 38], zoom: 3.4 },
+  drill: f => stateFrame(f.properties.geoid, f.properties.name)
+};
+function stateFrame(stateFips, stateName) {
+  return {
+    label: stateName, level: 'county', stateFips, stateName,
+    region: { geoid: stateFips, name: stateName, level: 'state' },
+    url: `/api/counties?state=${stateFips}`,
+    drill: f => tractsFrame(f.properties.geoid, f.properties.name)
+  };
+}
+function placesFrame(stateFips, stateName) {       // cities/towns; no further drill
+  return {
+    label: `${stateName} · places`, level: 'place', stateFips, stateName,
+    region: { geoid: stateFips, name: stateName, level: 'state' },
+    url: `/api/places?state=${stateFips}`,
+    drill: null
+  };
+}
+function tractsFrame(countyFips, countyName) {
+  return {
+    label: countyName, level: 'tract',
+    region: { geoid: countyFips, name: countyName, level: 'county' },
+    url: `/api/tracts?county=${countyFips}`, drill: null
+  };
+}
+// Exposed for chat.js: the region currently drilled into, or null at national.
+window.currentContext = () => stack[stack.length - 1].region || null;
+let stack = [ROOT];
+const atRoot = () => stack.length === 1;
+
+// ---- Choropleth classification (quantile, strictly-ascending unique breaks) -
+function classify(values, palette = COLORS) {
+  const v = [...new Set(values.filter(x => x != null && Number.isFinite(x)))].sort((a, b) => a - b);
+  if (v.length <= 1) return { breaks: [], colors: [palette[palette.length - 1]] };
+  const q = p => v[Math.min(v.length - 1, Math.floor(p * v.length))];
+  const breaks = [...new Set([q(0.2), q(0.4), q(0.6), q(0.8)])].sort((a, b) => a - b);
+  const n = breaks.length + 1;
+  const colors = Array.from({ length: n }, (_, i) =>
+    palette[Math.round(i * (palette.length - 1) / (n - 1))]);
+  return { breaks, colors };
+}
+
+// Null-safe fill color: missing metric -> grey; else step over the metric value.
+function fillExpression(prop, { breaks, colors }) {
+  const step = breaks.length
+    ? ['step', ['get', prop], colors[0], ...breaks.flatMap((b, i) => [b, colors[i + 1]])]
+    : colors[0];
+  return ['case', ['==', ['get', prop], null], NO_DATA, step];
+}
+
+function renderLegend(metric, cls, hasNull) {
+  const { breaks, colors, labels } = cls;
+  let rows;
+  if (labels) {                         // diverging metrics provide explicit labels
+    rows = colors.map((c, i) => [c, labels[i]]);
+  } else if (!breaks.length) {
+    rows = [[colors[0], 'All regions']];
+  } else {
+    rows = colors.map((c, i) => {
+      let label;
+      if (i === 0) label = `< ${metric.fmt(breaks[0])}`;
+      else if (i === colors.length - 1) label = `≥ ${metric.fmt(breaks[i - 1])}`;
+      else label = `${metric.fmt(breaks[i - 1])} – ${metric.fmt(breaks[i])}`;
+      return [c, label];
+    });
+  }
+  if (hasNull) rows.push([NO_DATA, 'No data']);
+  // Health is real at county/place/tract; at the national view the state values
+  // shown are population-weighted estimates derived from local data.
+  const estNote = (metric.group === 'Health' && atRoot())
+    ? `<div style="font-size:11px;color:#777;margin-top:6px;max-width:150px">State values estimated from local data</div>`
+    : '';
+  document.getElementById('legend').innerHTML =
+    `<div class="title">${metric.label}</div>` +
+    rows.map(([c, l]) =>
+      `<div class="row"><span class="swatch" style="background:${c}"></span>${l}</div>`
+    ).join('') + estNote;
+  positionToggle();   // keep the "Ask Census" button just above the legend
+}
+
+// The legend's height changes with the metric, so anchor the chat toggle
+// dynamically just above it (rather than a fixed bottom that would overlap).
+function positionToggle() {
+  const legend = document.getElementById('legend');
+  const toggle = document.getElementById('chat-toggle');
+  if (!legend || !toggle) return;
+  const r = legend.getBoundingClientRect();
+  toggle.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+}
+window.addEventListener('resize', positionToggle);
+
+// Apply the current metric to the main map + insets, recompute legend. No refetch.
+function applyMetric() {
+  if (!currentData) return;
+  if (swipeOn) updateSwipeLabels();          // keep the left-side label in sync
+  if (bivOn) { applyBivariate(); return; }   // two-metric mode owns the fill
+  // "No shading" — transparent fill so just the plain map + boundaries show.
+  if (currentMetric === 'none' || !METRICS[currentMetric]) {
+    const clear = 'rgba(0,0,0,0)';
+    if (map.getLayer('fill')) map.setPaintProperty('fill', 'fill-color', clear);
+    document.getElementById('legend').innerHTML = '';
+    insets.forEach(ins => ins.restyle(clear));
+    positionToggle();
+    if (typeof threeDOn !== 'undefined' && threeDOn) refreshDeck();
+    return;
+  }
+  const metric = METRICS[currentMetric];
+  // Diverging metrics (election margin) use a fixed symmetric red↔blue scale;
+  // others use their own palette (e.g. % Republican = reds) or the default blues.
+  const cls = metric.diverging ? DIVERGING
+    : classify(currentData.features.map(f => f.properties[metric.prop]), metric.colors || COLORS);
+  const expr = fillExpression(metric.prop, cls);
+  if (map.getLayer('fill')) map.setPaintProperty('fill', 'fill-color', expr);
+  const hasNull = currentData.features.some(f => f.properties[metric.prop] == null);
+  renderLegend(metric, cls, hasNull);
+  insets.forEach(ins => ins.restyle(expr));
+  // In 3D mode, keep the flat fill hidden and rebuild the extrusion for the
+  // new metric/year/data.
+  if (typeof threeDOn !== 'undefined' && threeDOn) {
+    if (map.getLayer('fill')) map.setLayoutProperty('fill', 'visibility', 'none');
+    refreshDeck();
+  }
+}
+
+// ---- Bivariate (two-metric) choropleth ------------------------------------
+// Color each region by where it falls in a 3×3 grid: terciles of metric X (→
+// greener) crossed with terciles of metric Y (↑ bluer). Reveals where two
+// variables coincide (e.g. high income AND high education).
+const BIV = [                                  // BIV[yBin][xBin], y low → high
+  ['#e8e8e8', '#b8d6be', '#73ae80'],
+  ['#b5c0da', '#90b2b3', '#5a9178'],
+  ['#6c83b5', '#567994', '#2a5a5b'],
+];
+function terciles(vals) {
+  const v = vals.filter(x => x != null && Number.isFinite(x)).sort((a, b) => a - b);
+  if (v.length < 3) return null;
+  const q = p => v[Math.min(v.length - 1, Math.floor(p * v.length))];
+  return [q(1 / 3), q(2 / 3)];
+}
+const bin3 = (x, t) => x < t[0] ? 0 : x < t[1] ? 1 : 2;
+
+function applyBivariate() {
+  if (!currentData) return;
+  const mx = METRICS[currentMetric], my = METRICS[metric2];
+  if (!mx || !my) { document.getElementById('legend').innerHTML = ''; return; }
+  const tx = terciles(currentData.features.map(f => f.properties[mx.prop]));
+  const ty = terciles(currentData.features.map(f => f.properties[my.prop]));
+  for (const f of currentData.features) {
+    const a = f.properties[mx.prop], b = f.properties[my.prop];
+    f.properties._biv = (tx && ty && a != null && b != null && Number.isFinite(a) && Number.isFinite(b))
+      ? BIV[bin3(b, ty)][bin3(a, tx)] : null;
+  }
+  const expr = ['coalesce', ['get', '_biv'], NO_DATA];
+  if (map.getSource('regions')) map.getSource('regions').setData(currentData);
+  if (map.getLayer('fill')) map.setPaintProperty('fill', 'fill-color', expr);
+  insets.forEach(ins => { ins.setFromStates(currentData); ins.restyle(expr); });
+  renderBivLegend(mx, my);
+}
+
+function renderBivLegend(mx, my) {
+  const cells = [];
+  for (let y = 2; y >= 0; y--) for (let x = 0; x < 3; x++) cells.push(BIV[y][x]);
+  document.getElementById('legend').innerHTML =
+    `<div class="title">Two-metric map</div>
+     <div style="display:flex;gap:5px;align-items:center">
+       <div style="font-size:10px;writing-mode:vertical-rl;transform:rotate(180deg);color:#555;max-height:54px;overflow:hidden">${my.label} ↑</div>
+       <div style="display:grid;grid-template-columns:repeat(3,17px);grid-template-rows:repeat(3,17px);gap:1px">
+         ${cells.map(c => `<span style="background:${c};display:block"></span>`).join('')}
+       </div>
+     </div>
+     <div style="font-size:10px;color:#555;margin:3px 0 0 20px;max-width:150px">${mx.label} →</div>`;
+  positionToggle();
+}
+
+// ---- Swipe compare (second map clipped by a draggable divider) -------------
+// A non-interactive clone map (mapB) renders the same regions colored by a
+// second metric; it's clipped to the right of the divider and follows the main
+// map's camera, so dragging the divider wipes between the two choropleths.
+function buildMapB() {
+  if (mapB) return;
+  mapB = new maplibregl.Map({
+    container: 'mapB', style: baseStyle(), center: map.getCenter(), zoom: map.getZoom(),
+    bearing: map.getBearing(), pitch: map.getPitch(), interactive: false, attributionControl: false,
+  });
+}
+function mapBEnsure() {
+  if (!mapB || !currentData) return;
+  const add = () => {
+    if (mapB.getSource('regions')) mapB.getSource('regions').setData(currentData);
+    else {
+      mapB.addSource('regions', { type: 'geojson', data: currentData, promoteId: 'geoid' });
+      mapB.addLayer({ id: 'fill', type: 'fill', source: 'regions', paint: { 'fill-color': NO_DATA, 'fill-opacity': 0.7 } });
+      mapB.addLayer({ id: 'line', type: 'line', source: 'regions', paint: { 'line-color': '#444', 'line-width': 0.4 } });
+    }
+    colorMapB();
+  };
+  mapB.isStyleLoaded() ? add() : mapB.once('load', add);
+}
+function colorMapB() {
+  if (!mapB || !mapB.getLayer('fill') || !METRICS[swipeMetric]) return;
+  const m = METRICS[swipeMetric];
+  const cls = classify(currentData.features.map(f => f.properties[m.prop]), m.colors || COLORS);
+  mapB.setPaintProperty('fill', 'fill-color', fillExpression(m.prop, cls));
+  renderSwipeLegendB(m, cls, currentData.features.some(f => f.properties[m.prop] == null));
+  updateSwipeLabels();
+}
+function updateSwipeLabels() {
+  document.getElementById('swipe-label-a').textContent = '◄ ' + (METRICS[currentMetric] ? METRICS[currentMetric].label : '—');
+  document.getElementById('swipe-label-b').textContent = (METRICS[swipeMetric] ? METRICS[swipeMetric].label : '—') + ' ►';
+}
+function renderSwipeLegendB(metric, cls, hasNull) {
+  const { breaks, colors } = cls;
+  const rows = !breaks.length ? [[colors[0], 'All regions']] : colors.map((c, i) => {
+    let label;
+    if (i === 0) label = `< ${metric.fmt(breaks[0])}`;
+    else if (i === colors.length - 1) label = `≥ ${metric.fmt(breaks[i - 1])}`;
+    else label = `${metric.fmt(breaks[i - 1])} – ${metric.fmt(breaks[i])}`;
+    return [c, label];
+  });
+  if (hasNull) rows.push([NO_DATA, 'No data']);
+  const el = document.getElementById('swipe-legend-b');
+  el.innerHTML = `<div style="font-weight:600;margin-bottom:4px">${metric.label} (right)</div>` +
+    rows.map(([c, l]) => `<div style="display:flex;align-items:center;gap:6px;line-height:1.5">` +
+      `<span style="width:14px;height:14px;background:${c};display:inline-block;flex:0 0 auto"></span>${l}</div>`).join('');
+  el.style.display = swipeOn ? 'block' : 'none';
+}
+function syncMapB() {
+  if (swipeOn && mapB) mapB.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() });
+}
+function setSwipeX(x) {
+  const W = map.getContainer().clientWidth;
+  swipeX = Math.max(40, Math.min(W - 40, x));
+  document.getElementById('mapB').style.clipPath = `inset(0 0 0 ${swipeX}px)`;
+  document.getElementById('swipe-divider').style.left = swipeX + 'px';
+  document.getElementById('swipe-label-a').style.left = (swipeX / 2) + 'px';
+  document.getElementById('swipe-label-b').style.left = (swipeX + (W - swipeX) / 2) + 'px';
+}
+
+// ---- Brushing (spotlight + summarize regions near the cursor) --------------
+// On hover, outline every region whose centroid falls within a radius of the
+// cursor and summarize them (count, avg of the active metric, total population).
+let brushPending = null, brushScheduled = false;
+function distKm(lat1, lng1, lat2, lng2) {
+  const R = 6371, toR = Math.PI / 180;
+  const dLat = (lat2 - lat1) * toR, dLng = (lng2 - lng1) * toR;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toR) * Math.cos(lat2 * toR) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+function computeCentroids() {           // rough centroid = mean of outer-ring vertices
+  brushCent = (currentData ? currentData.features : []).map(f => {
+    const rings = featureOuters(f.geometry);
+    let sx = 0, sy = 0, n = 0;
+    for (const r of rings) for (const [x, y] of r) { sx += x; sy += y; n++; }
+    return { id: f.properties.geoid, lng: n ? sx / n : 0, lat: n ? sy / n : 0, f };
+  });
+}
+function brushMove(lngLat) {             // throttle the work to one pass per frame
+  brushPending = lngLat;
+  if (!brushScheduled) {
+    brushScheduled = true;
+    requestAnimationFrame(() => { brushScheduled = false; if (brushPending) doBrush(brushPending); });
+  }
+}
+function doBrush(lngLat) {
+  if (!brushCent) computeCentroids();
+  brushPos = [lngLat.lng, lngLat.lat];
+  const within = brushCent.filter(c => distKm(lngLat.lat, lngLat.lng, c.lat, c.lng) <= brushRadiusKm);
+  for (const id of brushedIds) map.setFeatureState({ source: 'regions', id }, { brushed: false });
+  brushedIds = within.map(c => c.id);
+  for (const id of brushedIds) map.setFeatureState({ source: 'regions', id }, { brushed: true });
+  refreshDeck();
+  renderBrushReadout(within);
+}
+function renderBrushReadout(within) {
+  const el = document.getElementById('brush-readout');
+  if (!brushOn) { el.style.display = 'none'; return; }
+  const lvl = stack[stack.length - 1].level, m = METRICS[currentMetric];
+  let html = `<strong>${within.length}</strong> ${lvl}${within.length === 1 ? '' : 's'} within ${brushRadiusKm} km`;
+  if (m && currentMetric !== 'none') {
+    const vals = within.map(c => c.f.properties[m.prop]).filter(v => v != null && Number.isFinite(v));
+    if (vals.length) html += `<br>avg ${m.label}: ${m.fmt(vals.reduce((a, b) => a + b, 0) / vals.length)}`;
+  }
+  const pops = within.map(c => c.f.properties.pop).filter(v => v != null && Number.isFinite(v));
+  if (pops.length) html += `<br>total pop: ${Math.round(pops.reduce((a, b) => a + b, 0)).toLocaleString('en-US')}`;
+  el.innerHTML = html; el.style.display = 'block';
+}
+function brushLayers() {
+  if (!brushOn || !brushPos) return [];
+  return [new deck.ScatterplotLayer({
+    id: 'brush', data: [{ p: brushPos }], getPosition: d => d.p,
+    getRadius: brushRadiusKm * 1000, radiusUnits: 'meters', stroked: true, filled: true,
+    getFillColor: [37, 99, 201, 26], getLineColor: [37, 99, 201, 200], lineWidthMinPixels: 2, pickable: false,
+  })];
+}
+function clearBrush() {
+  for (const id of brushedIds) map.setFeatureState({ source: 'regions', id }, { brushed: false });
+  brushedIds = []; brushPos = null;
+  document.getElementById('brush-readout').style.display = 'none';
+}
+
+// ---- Breadcrumb + info panel ----------------------------------------------
+function renderCrumbs() {
+  const el = document.getElementById('crumbs');
+  el.innerHTML = stack.map((f, i) => {
+    const last = i === stack.length - 1;
+    return (i ? '<span class="sep">›</span>' : '') +
+      (last ? `<span class="cur">${f.label}</span>` : `<a data-i="${i}">${f.label}</a>`);
+  }).join('');
+  el.querySelectorAll('a').forEach(a =>
+    a.onclick = () => { stack = stack.slice(0, +a.dataset.i + 1); load(); });
+}
+
+// Metrics are grouped into collapsible categories so the readout isn't a wall of
+// 40+ rows. Open/closed state persists across hovers (the panel re-renders on
+// every mousemove); only the active metric's group is open by default.
+const INFO_GROUPS = ['Census', 'Health', 'Weather', 'Infrastructure', 'Elections'];
+let infoOpen = null;       // Set of open group names
+let lastInfoProps = null;
+const groupOf = key => (METRICS[key] && METRICS[key].group) || 'Census';   // 'none' -> Census
+
+function setInfo(props) {
+  const info = document.getElementById('info');
+  const drillHint = stack[stack.length - 1].drill ? 'Click to drill down' : 'Deepest level';
+  if (!props) {
+    info.innerHTML = `<div class="name">Hover a region</div><div class="hint">${drillHint}</div>`;
+    return;
+  }
+  lastInfoProps = props;
+  if (infoOpen === null) infoOpen = new Set([groupOf(currentMetric)]);
+  infoOpen.add(groupOf(currentMetric));   // always show the metric you're coloring by
+
+  const byGroup = {};
+  for (const [k, m] of Object.entries(METRICS)) (byGroup[m.group || 'Census'] ??= []).push([k, m]);
+  const sections = INFO_GROUPS.filter(g => byGroup[g]).map(g => {
+    const open = infoOpen.has(g);
+    const rows = !open ? '' : byGroup[g].map(([k, m]) => {
+      const v = props[m.prop];
+      return `<div class="mrow${k === currentMetric ? ' cur' : ''}">` +
+        `<span>${m.label}</span><b>${v == null ? '—' : m.fmt(v)}</b></div>`;
+    }).join('');
+    return `<div class="ghdr" data-g="${g}">${open ? '▾' : '▸'} ${g}</div>${rows}`;
+  }).join('');
+  info.innerHTML = `<div class="name">${props.name}</div>${sections}<div class="hint">${drillHint}</div>`;
+  info.querySelectorAll('.ghdr').forEach(h => {
+    h.onclick = () => {
+      const g = h.dataset.g;
+      infoOpen.has(g) ? infoOpen.delete(g) : infoOpen.add(g);
+      setInfo(lastInfoProps);
+    };
+  });
+}
+
+// ---- Main map data loading -------------------------------------------------
+let hovered = null;
+
+async function load() {
+  stopPlay();                    // navigation stops any running time animation
+  renderCrumbs();
+  const frame = stack[stack.length - 1];
+  const data = await fetch(frame.url).then(r => r.json());
+  currentData = data;
+  pinnedIds = [];   // the source is recreated below, wiping any feature-state
+  if (atRoot()) data.features.forEach(f => { stateNames[f.properties.geoid] = f.properties.name; });
+
+  if (map.getLayer('fill')) map.removeLayer('fill');
+  if (map.getLayer('line')) map.removeLayer('line');
+  if (map.getLayer('hl')) map.removeLayer('hl');
+  if (map.getSource('regions')) map.removeSource('regions');
+
+  map.addSource('regions', { type: 'geojson', data, promoteId: 'geoid' });
+  map.addLayer({
+    id: 'fill', type: 'fill', source: 'regions',
+    paint: {
+      'fill-color': NO_DATA,
+      'fill-opacity': ['case', ['boolean', ['feature-state', 'hover'], false], 0.95, 0.7]
+    }
+  });
+  map.addLayer({ id: 'line', type: 'line', source: 'regions',
+    paint: { 'line-color': '#444', 'line-width': 0.4 } });
+  map.addLayer({ id: 'hl', type: 'line', source: 'regions',
+    paint: { 'line-color': ['case', ['boolean', ['feature-state', 'brushed'], false], '#2563c9', '#d7301f'],
+      'line-width': ['case', ['boolean', ['feature-state', 'pinned'], false], 2.5,
+                             ['boolean', ['feature-state', 'brushed'], false], 1.5, 2],
+      'line-opacity': ['case',
+        ['any', ['boolean', ['feature-state', 'hover'], false],
+                ['boolean', ['feature-state', 'pinned'], false],
+                ['boolean', ['feature-state', 'brushed'], false]], 1, 0] } });
+
+  applyMetric();
+
+  if (frame.view) {
+    map.jumpTo(frame.view);
+  } else {
+    const b = new maplibregl.LngLatBounds();
+    for (const f of data.features) extendBounds(b, f.geometry);
+    if (!b.isEmpty()) map.fitBounds(b, { padding: 40, duration: 600 });
+  }
+
+  updateControls();
+  // Re-apply a non-current year after navigating (census-history metrics only).
+  if (HISTORY_LEVELS.includes(stack[stack.length - 1].level) && currentYear !== 2023
+      && metricHasHistory(currentMetric)) {
+    await applyYear();
+  }
+  // Election metrics aren't in the base GeoJSON — fetch + merge for this level.
+  if (isElectionMetric(currentMetric) && HISTORY_LEVELS.includes(stack[stack.length - 1].level)) {
+    await applyElection();
+  }
+
+  if (dotsOn) { buildDots(); refreshDeck(); renderDotLegend(); }   // re-scatter for the new regions
+  if (commuteOn) { commuteData = null; commuteGeoid = null; refreshDeck(); updateCommuteHint(); }   // arcs are county-specific; clear on navigation
+  if (migrationOn) { migrationData = null; migrationGeoid = null; refreshDeck(); updateMigrationHint(); }
+  if (swipeOn) mapBEnsure();   // refresh the swipe clone for the newly loaded regions
+  if (brushOn) { brushedIds = []; brushCent = null; }   // centroids are stale after navigation
+
+  insets.forEach(ins => ins.setVisible(atRoot()));   // AK/HI only at national view
+  setInfo(null);
+}
+
+function extendBounds(b, geom) {
+  const each = ring => ring.forEach(([x, y]) => b.extend([x, y]));
+  if (geom.type === 'Polygon') geom.coordinates.forEach(each);
+  else if (geom.type === 'MultiPolygon') geom.coordinates.forEach(p => p.forEach(each));
+}
+
+map.on('mousemove', 'fill', e => {
+  map.getCanvas().style.cursor = stack[stack.length - 1].drill ? 'pointer' : 'default';
+  const f = e.features[0];
+  if (hovered !== null) map.setFeatureState({ source: 'regions', id: hovered }, { hover: false });
+  hovered = f.id;
+  map.setFeatureState({ source: 'regions', id: hovered }, { hover: true });
+  setInfo(f.properties);
+  if (brushOn) brushMove(e.lngLat);
+});
+map.on('mouseleave', 'fill', () => {
+  map.getCanvas().style.cursor = '';
+  if (hovered !== null) map.setFeatureState({ source: 'regions', id: hovered }, { hover: false });
+  hovered = null;
+  // Keep the last region's data visible (sticky) instead of clearing the panel.
+});
+map.on('click', 'fill', e => drillOrPopup(e.features[0], e.lngLat));
+
+function drillOrPopup(f, lngLat) {
+  const frame = stack[stack.length - 1];
+  // Commute mode: clicking a county draws its flow arcs instead of drilling.
+  if (commuteOn && frame.level === 'county') { selectCommute(f.properties.geoid); return; }
+  if (migrationOn && frame.level === 'county') { selectMigration(f.properties.geoid); return; }
+  if (frame.drill) {
+    stack.push(frame.drill(f));
+    load();
+  } else {
+    const m = METRICS[currentMetric], v = f.properties[m.prop];
+    new maplibregl.Popup().setLngLat(lngLat)
+      .setHTML(`<strong>${f.properties.name}</strong><br>${m.label}: ${v == null ? '—' : m.fmt(v)}`)
+      .addTo(map);
+  }
+}
+
+// ---- AK / HI inset mini-maps ----------------------------------------------
+// Each shows one state from the national /api/states data, shares the active
+// metric, and drills into that state on click (handled by the main map).
+function makeInset(elId, stateFips, center, zoom) {
+  const el = document.querySelector(`#${elId} .map`);
+  const m = new maplibregl.Map({
+    container: el, style: baseStyle(), center, zoom,
+    interactive: false, attributionControl: false
+  });
+  let feature = null;
+  function ensureLayers(fc) {
+    if (m.getSource('s')) { m.getSource('s').setData(fc); return; }
+    m.addSource('s', { type: 'geojson', data: fc, promoteId: 'geoid' });
+    m.addLayer({ id: 'f', type: 'fill', source: 's', paint: { 'fill-color': NO_DATA, 'fill-opacity': 0.75 } });
+    m.addLayer({ id: 'l', type: 'line', source: 's', paint: { 'line-color': '#444', 'line-width': 0.4 } });
+    el.style.cursor = 'pointer';
+  }
+  return {
+    map: m,
+    setFromStates(statesFC) {
+      feature = statesFC.features.find(f => f.properties.geoid === stateFips);
+      if (!feature) return;
+      const fc = { type: 'FeatureCollection', features: [feature] };
+      const apply = () => ensureLayers(fc);
+      m.isStyleLoaded() ? apply() : m.once('load', apply);
+    },
+    restyle(expr) {
+      const set = () => m.getLayer('f') && m.setPaintProperty('f', 'fill-color', expr);
+      m.isStyleLoaded() ? set() : m.once('load', set);
+    },
+    setVisible(v) { document.getElementById(elId).style.display = v ? '' : 'none'; if (v) m.resize(); },
+    onPick(cb) {
+      el.addEventListener('mousemove', () => feature && cb('hover', feature));
+      el.addEventListener('mouseleave', () => cb('leave', feature));
+      el.addEventListener('click', () => feature && cb('click', feature));
+    }
+  };
+}
+
+const insets = [
+  makeInset('inset-ak', '02', [-152, 63], 1.9),
+  makeInset('inset-hi', '15', [-157, 20.6], 4.7),
+];
+insets.forEach(ins => ins.onPick((kind, feature) => {
+  if (kind === 'hover') setInfo(feature.properties);
+  // 'leave' is intentionally sticky — keep the last region's data visible.
+  else if (kind === 'click') drillOrPopup(feature, null);
+}));
+
+// ---- Chat map-highlight hook ----------------------------------------------
+// Exposed for chat.js: light up the regions behind a chat answer. If they sit
+// at a different level/parent than what's shown, navigate there first (one
+// level deep — best effort), then outline them and fit the view.
+function _desiredStack(level, geoids) {
+  if (level === 'state') return [ROOT];
+  const state = geoids[0].slice(0, 2);
+  if (level === 'county') return [ROOT, stateFrame(state, stateNames[state] || state)];
+  if (level === 'place') return [ROOT, placesFrame(state, stateNames[state] || state)];
+  const county = geoids[0].slice(0, 5);                 // tract
+  return [ROOT, stateFrame(state, stateNames[state] || state), tractsFrame(county, county)];
+}
+function _applyPins(geoids) {
+  const want = new Set(geoids);
+  const b = new maplibregl.LngLatBounds();
+  pinnedIds = [];
+  for (const f of currentData.features) {
+    if (want.has(f.properties.geoid)) {
+      map.setFeatureState({ source: 'regions', id: f.properties.geoid }, { pinned: true });
+      pinnedIds.push(f.properties.geoid);
+      extendBounds(b, f.geometry);
+    }
+  }
+  if (!b.isEmpty()) map.fitBounds(b, { padding: 60, duration: 600, maxZoom: 8 });
+}
+window.highlightRegions = async function (level, geoids) {
+  if (!geoids || !geoids.length || !METRICS) return;
+  const want = _desiredStack(level, geoids);
+  if (want[want.length - 1].url !== stack[stack.length - 1].url) {
+    stack = want;
+    await load();
+  }
+  _applyPins(geoids);
+};
+
+// ---- Metric selector -------------------------------------------------------
+const sel = document.getElementById('metric');
+// Group options into Census / Health optgroups (default group is 'Census').
+const _groups = {};
+for (const [k, m] of Object.entries(METRICS)) (_groups[m.group || 'Census'] ??= []).push([k, m]);
+sel.innerHTML = '<option value="none">— No shading —</option>' +
+  Object.entries(_groups).map(([g, entries]) =>
+    `<optgroup label="${g}">` +
+    entries.map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('') +
+    `</optgroup>`).join('');
+sel.value = currentMetric;
+sel.onchange = () => {
+  stopPlay();
+  currentMetric = sel.value;
+  if (isElectionMetric(currentMetric)) applyElection(); else applyMetric();
+  updateControls();
+};
+
+// Bivariate (two-metric) toggle + its second-metric selector.
+const metric2Sel = document.getElementById('metric2');
+metric2Sel.innerHTML = Object.entries(_groups).map(([g, entries]) =>
+  `<optgroup label="${g}">` +
+  entries.map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('') +
+  `</optgroup>`).join('');
+metric2Sel.value = metric2;
+const bivBtn = document.getElementById('bivariate-toggle');
+bivBtn.onclick = () => {
+  stopPlay();
+  bivOn = !bivOn;
+  bivBtn.classList.toggle('on', bivOn);
+  if (bivOn && swipeOn) swipeBtn.click();   // bivariate + swipe are mutually exclusive
+  document.getElementById('metric2-wrap').style.display = bivOn ? '' : 'none';
+  // Bivariate needs a real base metric and a flat (2D) fill.
+  if (bivOn && (currentMetric === 'none' || !METRICS[currentMetric])) { currentMetric = 'income'; sel.value = 'income'; }
+  if (bivOn && map.getLayer('fill')) map.setLayoutProperty('fill', 'visibility', 'visible');
+  applyMetric();
+  updateControls();
+};
+metric2Sel.onchange = () => { metric2 = metric2Sel.value; if (bivOn) applyBivariate(); };
+
+// Swipe compare wiring.
+const swipeMetricSel = document.getElementById('swipe-metric');
+swipeMetricSel.innerHTML = metric2Sel.innerHTML;        // same option groups
+swipeMetricSel.value = swipeMetric;
+const swipeBtn = document.getElementById('swipe-toggle');
+swipeBtn.onclick = () => {
+  swipeOn = !swipeOn;
+  swipeBtn.classList.toggle('on', swipeOn);
+  if (swipeOn && bivOn) bivBtn.click();                 // bivariate + swipe are mutually exclusive
+  document.getElementById('swipe-wrap').style.display = swipeOn ? '' : 'none';
+  for (const id of ['mapB', 'swipe-divider', 'swipe-label-a', 'swipe-label-b'])
+    document.getElementById(id).style.display = swipeOn ? 'block' : 'none';
+  document.getElementById('swipe-legend-b').style.display = swipeOn ? 'block' : 'none';
+  if (swipeOn) {
+    if (currentMetric === 'none' || !METRICS[currentMetric]) { currentMetric = 'income'; sel.value = 'income'; applyMetric(); updateControls(); }
+    if (map.getLayer('fill')) map.setLayoutProperty('fill', 'visibility', 'visible');
+    buildMapB(); mapBEnsure();
+    setSwipeX(swipeX || Math.round(map.getContainer().clientWidth / 2));
+    syncMapB();
+  }
+};
+swipeMetricSel.onchange = () => { swipeMetric = swipeMetricSel.value; if (swipeOn) colorMapB(); };
+document.getElementById('swipe-divider').onmousedown = e => {
+  e.preventDefault();
+  const rect = map.getContainer().getBoundingClientRect();
+  const move = ev => setSwipeX(ev.clientX - rect.left);
+  const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); };
+  document.addEventListener('mousemove', move);
+  document.addEventListener('mouseup', up);
+};
+map.on('move', syncMapB);
+window.addEventListener('resize', () => { if (swipeOn) { setSwipeX(swipeX); if (mapB) mapB.resize(); } });
+
+// Brush wiring.
+const brushBtn = document.getElementById('brush-toggle');
+brushBtn.onclick = async () => {
+  brushOn = !brushOn;
+  brushBtn.classList.toggle('on', brushOn);
+  document.getElementById('brush-wrap').style.display = brushOn ? '' : 'none';
+  if (brushOn) { await ensureDeck(); brushCent = null; }
+  else { clearBrush(); refreshDeck(); }
+};
+document.getElementById('brush-radius').onchange = e => {
+  brushRadiusKm = +e.target.value;
+  if (brushOn && brushPos) doBrush({ lng: brushPos[0], lat: brushPos[1] });
+};
+
+// Terrain wiring — drape the map over a DEM. Global AWS terrarium tiles, proxied
+// through our own /api/dem so they're same-origin (terrain decoding reads DEM
+// pixels into a WebGL texture, which a cross-origin source without CORS forbids).
+const TERRAIN_SRC = {
+  type: 'raster-dem', encoding: 'terrarium', tileSize: 256, maxzoom: 14,
+  tiles: ['/api/dem/{z}/{x}/{y}.png'],
+  attribution: 'Elevation: AWS Terrain Tiles',
+};
+const terrainBtn = document.getElementById('terrain-toggle');
+terrainBtn.onclick = () => {
+  terrainOn = !terrainOn;
+  terrainBtn.classList.toggle('on', terrainOn);
+  if (terrainOn) {
+    if (!map.getSource('dem')) map.addSource('dem', TERRAIN_SRC);
+    // Hillshade makes the relief visible even on the pale basemap / when flat —
+    // placed above the basemap, below the choropleth fill.
+    if (!map.getLayer('hillshade')) {
+      const before = map.getLayer('fill') ? 'fill' : undefined;
+      map.addLayer({ id: 'hillshade', type: 'hillshade', source: 'dem',
+        paint: { 'hillshade-exaggeration': 0.7, 'hillshade-shadow-color': '#4a4a4a' } }, before);
+    }
+    map.setTerrain({ source: 'dem', exaggeration: 1.8 });
+    if (map.getPitch() < 40) map.easeTo({ pitch: 62, duration: 800 });
+  } else {
+    map.setTerrain(null);
+    if (map.getLayer('hillshade')) map.removeLayer('hillshade');
+    map.easeTo({ pitch: 0, duration: 600 });
+  }
+};
+
+// ---- Control-bar dropdown menus (Overlays / View) -------------------------
+// Pure UI grouping: the real toggle buttons keep their IDs/handlers; the trigger
+// shows how many of its items are active (so on-state is visible while collapsed).
+function refreshMenuState() {
+  document.querySelectorAll('#controls .menu').forEach(m => {
+    const trig = m.querySelector('.menu-trigger');
+    if (!trig.dataset.base) trig.dataset.base = trig.textContent.replace(/\s*▾.*$/, '').trim();
+    const n = m.querySelectorAll('.menu-pop button.on').length;
+    trig.classList.toggle('active', n > 0);
+    trig.textContent = (n > 0 ? `${trig.dataset.base} (${n})` : trig.dataset.base) + ' ▾';
+  });
+}
+document.querySelectorAll('#controls .menu .menu-trigger').forEach(trig => {
+  trig.addEventListener('click', e => {
+    e.stopPropagation();
+    const m = trig.parentElement, open = m.classList.contains('open');
+    document.querySelectorAll('#controls .menu.open').forEach(x => x.classList.remove('open'));
+    if (!open) m.classList.add('open');
+  });
+});
+// Toggling an item inside keeps the menu open; refresh the trigger's active count.
+document.querySelectorAll('#controls .menu-pop').forEach(pop =>
+  pop.addEventListener('click', e => { e.stopPropagation(); setTimeout(refreshMenuState, 0); }));
+// A click anywhere else closes the menus and re-syncs their active state (e.g. after Reset).
+document.addEventListener('click', () => {
+  document.querySelectorAll('#controls .menu.open').forEach(x => x.classList.remove('open'));
+  refreshMenuState();
+});
+refreshMenuState();
+
+// ---- Year selector + Counties/Places toggle --------------------------------
+const YEARS = [2013, 2018, 2023];
+const HISTORY_LEVELS = ['state', 'county'];   // levels with ACS time-series
+let currentYear = 2023;
+
+const yearSel = document.getElementById('year');
+yearSel.innerHTML = YEARS.map(y => `<option value="${y}">${y}</option>`).join('');
+yearSel.value = String(currentYear);
+yearSel.onchange = () => { currentYear = +yearSel.value; applyYear(); };
+
+// Recolor the current state/county view for `currentYear` by merging historical
+// metric values onto the existing geometry (no geometry refetch). pop/density
+// aren't vintage-specific so they stay current.
+async function applyYear() {
+  const frame = stack[stack.length - 1];
+  if (!currentData || !HISTORY_LEVELS.includes(frame.level)) return;
+  const p = new URLSearchParams({ level: frame.level, year: String(currentYear) });
+  if (frame.stateFips) p.set('state', frame.stateFips);
+  const data = await fetch('/api/metrics?' + p).then(r => r.json());
+  for (const f of currentData.features) {
+    const o = data.metrics[f.properties.geoid];
+    if (o) Object.assign(f.properties, o);
+  }
+  applyMetric();
+  setInfo(null);
+}
+
+// Only census ACS metrics vary by year. Health & weather are single snapshots,
+// and pop/density aren't vintage-specific — so the Year selector is meaningless
+// for them.
+function metricHasHistory(key) {
+  const m = METRICS[key];
+  return !!m && !m.group && key !== 'pop' && key !== 'density';   // census (no group), excl. pop/density
+}
+function isElectionMetric(key) { return !!(METRICS[key] && METRICS[key].election); }
+
+// Show/hide the year selector (census-history metrics at state/county only) and
+// the places toggle (only at a state's sub-view), keeping labels in sync.
+function updateControls() {
+  const frame = stack[stack.length - 1];
+  const histLevel = HISTORY_LEVELS.includes(frame.level);
+  document.getElementById('year-wrap').style.display =
+    (histLevel && metricHasHistory(currentMetric)) ? '' : 'none';
+  document.getElementById('election-year-wrap').style.display =
+    (histLevel && isElectionMetric(currentMetric)) ? '' : 'none';
+  // Play only applies to year-aware metrics (census history or elections).
+  const canPlay = histLevel && (metricHasHistory(currentMetric) || isElectionMetric(currentMetric));
+  document.getElementById('play-btn').style.display = canPlay ? '' : 'none';
+  if (!canPlay) stopPlay();
+  if (!histLevel) { currentYear = 2023; yearSel.value = '2023'; }
+  const tog = document.getElementById('view-toggle');
+  const atStateSub = stack.length === 2 && (frame.level === 'county' || frame.level === 'place');
+  tog.style.display = atStateSub ? '' : 'none';
+  tog.textContent = frame.level === 'county' ? 'Show places' : 'Show counties';
+}
+
+document.getElementById('view-toggle').onclick = () => {
+  const frame = stack[stack.length - 1];
+  stack[1] = frame.level === 'county'
+    ? placesFrame(frame.stateFips, frame.stateName)
+    : stateFrame(frame.stateFips, frame.stateName);
+  load();
+};
+
+// ---- FEMA flood-zone overlay (live NFHL polygons for the viewport) ---------
+let floodOn = false;
+const FLOOD_HIGH = ['A', 'AE', 'AH', 'AO', 'AR', 'A99', 'V', 'VE'];  // high-risk SFHA
+const FLOOD_MIN_ZOOM = 8;   // national/state extents have far too many polygons
+const floodBtn = document.getElementById('flood-toggle');
+const floodHint = document.getElementById('flood-hint');
+floodBtn.onclick = () => {
+  floodOn = !floodOn;
+  floodBtn.classList.toggle('on', floodOn);
+  if (floodOn) { loadFlood(); } else { clearFloodLayers(); floodHint.style.display = 'none'; }
+};
+map.on('moveend', () => { if (floodOn) loadFlood(); });
+
+function clearFloodLayers() {
+  if (map.getLayer('flood-fill')) map.removeLayer('flood-fill');
+  if (map.getLayer('flood-line')) map.removeLayer('flood-line');
+  if (map.getSource('flood')) map.removeSource('flood');
+}
+
+async function loadFlood() {
+  if (map.getZoom() < FLOOD_MIN_ZOOM) {
+    floodHint.style.display = '';   // visible cue: the overlay needs a closer zoom
+    clearFloodLayers();
+    return;
+  }
+  floodHint.style.display = 'none';
+  const b = map.getBounds();
+  const bbox = [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].map(x => x.toFixed(5)).join(',');
+  const data = await fetch('/api/flood?bbox=' + bbox).then(r => r.json()).catch(() => null);
+  if (!floodOn || !data || !data.features) return;
+  if (map.getSource('flood')) { map.getSource('flood').setData(data); return; }
+  map.addSource('flood', { type: 'geojson', data });
+  // High-risk (1%-annual floodplain) in deep blue; other mapped zones lighter.
+  const color = ['match', ['get', 'FLD_ZONE'], FLOOD_HIGH, '#08519c', '#74a9cf'];
+  map.addLayer({ id: 'flood-fill', type: 'fill', source: 'flood',
+    paint: { 'fill-color': color, 'fill-opacity': 0.4 } });
+  map.addLayer({ id: 'flood-line', type: 'line', source: 'flood',
+    paint: { 'line-color': color, 'line-width': 0.4 } });
+}
+
+// ---- Reset: clear shading + overlays and return to the national US view ----
+document.getElementById('reset-btn').onclick = () => {
+  if (bivOn) { bivOn = false; bivBtn.classList.remove('on'); document.getElementById('metric2-wrap').style.display = 'none'; }
+  if (swipeOn) swipeBtn.click();   // turn swipe off (hides the clone map + divider)
+  if (brushOn) { brushOn = false; brushBtn.classList.remove('on'); document.getElementById('brush-wrap').style.display = 'none'; clearBrush(); }
+  if (terrainOn) { terrainOn = false; terrainBtn.classList.remove('on'); map.setTerrain(null); if (map.getLayer('hillshade')) map.removeLayer('hillshade'); }
+  currentMetric = 'none'; sel.value = 'none';
+  currentYear = 2023; yearSel.value = '2023';
+  if (floodOn) { floodOn = false; floodBtn.classList.remove('on'); }
+  clearFloodLayers();
+  floodHint.style.display = 'none';
+  clearDC();                    // turn off the deck.gl data-center overlay too
+  stack = [ROOT];               // back to the USA; load() rebuilds the source (clears pins)
+  load();
+};
+
+// ---- Election year selector + per-year merge -------------------------------
+const ELECTION_YEARS = [2012, 2016, 2020, 2024];
+let currentElectionYear = 2024;
+const elSel = document.getElementById('election-year');
+elSel.innerHTML = ELECTION_YEARS.map(y => `<option value="${y}">${y}</option>`).join('');
+elSel.value = String(currentElectionYear);
+elSel.onchange = () => { currentElectionYear = +elSel.value; applyElection(); };
+
+// Election metrics live in their own table (year-varying), so fetch the chosen
+// year and merge onto the current features before recoloring.
+async function applyElection() {
+  const frame = stack[stack.length - 1];
+  if (!currentData || !HISTORY_LEVELS.includes(frame.level)) { applyMetric(); return; }
+  const p = new URLSearchParams({ level: frame.level, year: String(currentElectionYear) });
+  if (frame.stateFips) p.set('state', frame.stateFips);
+  const data = await fetch('/api/election?' + p).then(r => r.json()).catch(() => null);
+  if (data && data.metrics) {       // don't clobber the base (2024) values on a failed fetch
+    for (const f of currentData.features) {
+      const o = data.metrics[f.properties.geoid];
+      f.properties.margin = o ? o.margin : null;
+      f.properties.pct_dem = o ? o.pct_dem : null;
+      f.properties.pct_gop = o ? o.pct_gop : null;
+      f.properties.winner = o ? o.winner : null;
+    }
+  }
+  applyMetric();
+}
+
+// ---- deck.gl overlay (lazy-loaded): data centers + 3D extrusion ------------
+// deck.gl (the ~1.3MB CDN bundle) is fetched on first use only. One MapboxOverlay
+// on top of MapLibre renders both the data-center layer (points/heatmap) and the
+// 3D extrusion of the active metric.
+let deckOverlay = null, deckReady = null;
+let dcOn = false, dcMode = 'points', dcData = null;
+let threeDOn = false;
+let dotsOn = false, dotsMode = 'race', dotData = null, dotsPPD = 0;
+let hurriOn = false, hurriStorms = null, hurriYear = null, hurriTime = 0, hurriMin = 0, hurriMax = 0, hurriRAF = null, hurriSpeed = 1;
+let hurriPick = null, hurriSeasonMin = 0, hurriSeasonMax = 0;   // single-storm focus + full-season bounds
+let commuteOn = false, commuteDir = 'out', commuteData = null, commuteGeoid = null;
+let migrationOn = false, migrationDir = 'in', migrationData = null, migrationGeoid = null;
+let quakeOn = false, quakeData = null, quakeMinMag = 4.5;
+let tornadoOn = false, tornadoData = null, tornadoYear = null, tornadoPlaying = false, tornadoTime = 0, tornadoRAF = null, tornadoSpeed = 1;
+let plantOn = false, plantData = null, plantMinMw = 0;
+const dcBtn = document.getElementById('dc-toggle');
+const dcModeBtn = document.getElementById('dc-mode');
+const d3Btn = document.getElementById('threed-toggle');
+// Negative margin lifts the tooltip above the cursor (don't set `transform` —
+// deck.gl uses that to position the tooltip, and overriding it breaks placement).
+const TIP = { fontSize: '12px', background: '#fff', padding: '4px 6px', borderRadius: '4px',
+  whiteSpace: 'nowrap', marginTop: '-42px', boxShadow: '0 1px 4px rgba(0,0,0,.25)' };
+
+function loadDeck() {
+  if (deckReady) return deckReady;
+  deckReady = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/deck.gl@9.0.0/dist.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('deck.gl failed to load'));
+    document.head.appendChild(s);
+  });
+  return deckReady;
+}
+
+function deckTooltip({ object, layer }) {
+  if (!object) return null;
+  if (layer && layer.id === 'dc-hex') {   // aggregated hexagon: show the count
+    const n = object.points ? object.points.length : (object.elevationValue ?? object.colorValue ?? '');
+    return { html: `<strong>${n} data centers</strong>`, style: TIP };
+  }
+  if (layer && layer.id === 'commute') {   // a commute arc: county + worker count
+    return { html: `<strong>${object.name}</strong><br>${object.workers.toLocaleString('en-US')} commuters`, style: TIP };
+  }
+  if (layer && layer.id === 'migration') {   // a migration arc: county + households
+    return { html: `<strong>${object.name}</strong><br>${object.n.toLocaleString('en-US')} households`, style: TIP };
+  }
+  if (layer && (layer.id === 'tornado-path' || layer.id === 'tornado-dot')) {
+    const o = object;
+    return { html: `<strong>${o.m >= 0 ? 'EF' + o.m : 'EF (unknown)'} tornado</strong><br>${o.st} · ${o.date}` +
+      (o.fat ? `<br>${o.fat} death${o.fat === 1 ? '' : 's'}` : '') +
+      (o.len ? `<br>${o.len} mi path` : ''), style: TIP };
+  }
+  if (layer && layer.id === 'plant') {     // a power plant: name, fuel, capacity
+    const p = object.properties;
+    return { html: `<strong>${p.name || 'Power plant'}</strong><br>${p.fuel || ''}` +
+      (p.mw != null ? ` · ${Math.round(p.mw).toLocaleString('en-US')} MW` : ''), style: TIP };
+  }
+  if (layer && layer.id === 'quake') {     // an earthquake: magnitude, place, date
+    const p = object.properties, d = new Date(p.t);
+    return { html: `<strong>M${p.mag} earthquake</strong><br>${p.place || ''}` +
+      `<br>${d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}` +
+      (p.depth != null ? ` · ${Math.round(p.depth)} km deep` : ''), style: TIP };
+  }
+  if (!object.properties) return null;
+  if (layer && layer.id === 'dc-scatter') {
+    return { html: `<strong>${object.properties.name || 'Data center'}</strong>` +
+      (object.properties.operator ? '<br>' + object.properties.operator : ''), style: TIP };
+  }
+  if (layer && layer.id === 'extrude') {
+    const m = METRICS[currentMetric], v = m ? object.properties[m.prop] : null;
+    return { html: `<strong>${object.properties.name}</strong>` +
+      (m ? `<br>${m.label}: ${v == null ? '—' : m.fmt(v)}` : ''), style: TIP };
+  }
+  return null;
+}
+
+async function ensureDeck() {
+  await loadDeck();
+  if (!deckOverlay) {
+    deckOverlay = new deck.MapboxOverlay({ getTooltip: deckTooltip });
+    map.addControl(deckOverlay);
+  }
+}
+
+const HEX_COLORS = [[253, 212, 158], [253, 187, 132], [252, 141, 89],
+  [239, 101, 72], [215, 48, 31], [153, 0, 0]];   // OrRd, clearly visible low -> dark
+function dcLayers() {
+  if (!dcOn || !dcData) return [];
+  const feats = dcData.features;
+  if (dcMode === 'density') {
+    // 3D hex-bins: count per hexagon drives both color and column height. Best
+    // viewed pitched (auto-tilts when you switch to this mode). quantile scaling
+    // spreads colors by rank so low-density bins are still visibly colored;
+    // material:false uses true flat colors (no lighting wash-out).
+    return [new deck.HexagonLayer({
+      id: 'dc-hex', data: feats, getPosition: f => f.geometry.coordinates,
+      radius: 22000, coverage: 0.9, extruded: true, elevationScale: 1000,
+      colorRange: HEX_COLORS, colorScaleType: 'quantile', opacity: 0.9,
+      material: false, pickable: true,
+    })];
+  }
+  return [new deck.ScatterplotLayer({
+    id: 'dc-scatter', data: feats, getPosition: f => f.geometry.coordinates,
+    getRadius: 2500, radiusMinPixels: 2.5, radiusMaxPixels: 9,
+    getFillColor: [215, 48, 31, 220], stroked: true,
+    getLineColor: [255, 255, 255], lineWidthMinPixels: 0.5, pickable: true,
+  })];
+}
+
+const hexToRgb = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+function binColor(v, cls) {
+  if (v == null || !Number.isFinite(v)) return [224, 224, 224, 150];
+  let i = 0; while (i < cls.breaks.length && v >= cls.breaks[i]) i++;
+  return [...hexToRgb(cls.colors[i] || cls.colors[cls.colors.length - 1]), 225];
+}
+function extrudeLayers() {
+  if (!threeDOn || !currentData || currentMetric === 'none' || !METRICS[currentMetric]) return [];
+  const m = METRICS[currentMetric], prop = m.prop;
+  let lo = Infinity, hi = -Infinity;
+  for (const f of currentData.features) {
+    const v = f.properties[prop];
+    if (v != null && Number.isFinite(v)) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
+  const cls = m.diverging ? DIVERGING
+    : classify(currentData.features.map(f => f.properties[prop]), m.colors || COLORS);
+  const span = hi > lo ? hi - lo : 1, MAX_ELEV = 600000;   // metres of visual height
+  return [new deck.GeoJsonLayer({
+    id: 'extrude', data: currentData, extruded: true, filled: true, stroked: false, pickable: true,
+    getElevation: f => { const v = f.properties[prop]; return (v == null || !Number.isFinite(v)) ? 0 : (v - lo) / span * MAX_ELEV; },
+    getFillColor: f => binColor(f.properties[prop], cls),
+    updateTriggers: { getElevation: [currentMetric, lo, hi], getFillColor: [currentMetric, currentYear, currentElectionYear] },
+    transitions: { getElevation: 900, getFillColor: 900 },   // smooth morph during playback
+  })];
+}
+
+function refreshDeck() {
+  if (deckOverlay) deckOverlay.setProps({ layers: [...dcLayers(), ...dotLayers(), ...commuteLayers(), ...migrationLayers(), ...quakeLayers(), ...plantLayers(), ...tornadoLayers(), ...brushLayers(), ...hurricaneLayers(), ...extrudeLayers()] });
+}
+
+// Tilt the camera so the 3D hex-bins read as columns (the 3D-choropleth toggle
+// owns the pitch when it's on, so don't fight it).
+function dcPitch() {
+  if (threeDOn) return;
+  const want = (dcOn && dcMode === 'density') ? 45 : 0;
+  if (Math.round(map.getPitch()) !== want) map.easeTo({ pitch: want, duration: 600 });
+}
+
+dcBtn.onclick = async () => {
+  dcOn = !dcOn;
+  dcBtn.classList.toggle('on', dcOn);
+  dcModeBtn.style.display = dcOn ? '' : 'none';
+  if (dcOn && !dcData) { await loadDeck(); dcData = await fetch('/api/datacenters').then(r => r.json()).catch(() => null); }
+  await ensureDeck();
+  refreshDeck();
+  dcPitch();
+};
+dcModeBtn.onclick = async () => {
+  dcMode = dcMode === 'points' ? 'density' : 'points';
+  dcModeBtn.textContent = dcMode === 'points' ? 'Density' : 'Points';
+  await ensureDeck();
+  refreshDeck();
+  dcPitch();
+};
+d3Btn.onclick = async () => {
+  threeDOn = !threeDOn;
+  d3Btn.classList.toggle('on', threeDOn);
+  await ensureDeck();
+  map.setLayoutProperty('fill', 'visibility', threeDOn ? 'none' : 'visible');
+  map.easeTo({ pitch: threeDOn ? 55 : 0, duration: 600 });
+  refreshDeck();
+}
+
+// Turn the deck overlays (data centers + 3D) off — used by Reset.
+function clearDC() {
+  if (dcOn) { dcOn = false; dcBtn.classList.remove('on'); dcModeBtn.style.display = 'none'; }
+  if (threeDOn) {
+    threeDOn = false; d3Btn.classList.remove('on');
+    if (map.getLayer('fill')) map.setLayoutProperty('fill', 'visibility', 'visible');
+  }
+  if (dotsOn) { dotsOn = false; dotsBtn.classList.remove('on'); dotsModeBtn.style.display = 'none'; dotData = null; renderDotLegend(); }
+  if (hurriOn) { hurriOn = false; hurriBtn.classList.remove('on'); hurriWrap.style.display = 'none'; hurriHud.style.display = 'none'; stopHurri(); }
+  if (commuteOn) { commuteOn = false; commuteBtn.classList.remove('on'); commuteDirBtn.style.display = 'none'; commuteData = null; commuteGeoid = null; updateCommuteHint(); }
+  if (migrationOn) { migrationOn = false; migrationBtn.classList.remove('on'); migrationDirBtn.style.display = 'none'; migrationData = null; migrationGeoid = null; updateMigrationHint(); }
+  if (quakeOn) { quakeOn = false; quakeBtn.classList.remove('on'); quakeWrap.style.display = 'none'; quakeData = null; renderQuakeLegend(); }
+  if (tornadoOn) { tornadoOn = false; tornadoBtn.classList.remove('on'); tornadoWrap.style.display = 'none'; stopTornadoPlay(); tornadoData = null; tornadoHud.style.display = 'none'; }
+  if (plantOn) { plantOn = false; plantBtn.classList.remove('on'); plantWrap.style.display = 'none'; plantData = null; renderPlantLegend(); }
+  if (deckOverlay) deckOverlay.setProps({ layers: [] });
+  if (map.getPitch() > 0) map.easeTo({ pitch: 0, duration: 400 });   // flatten the camera
+}
+
+// ---- ③ Dot-density overlay -------------------------------------------------
+// Scatter one dot per N people (by race) or N votes (by party) at random points
+// inside each region — the classic "purple America" demographic map. Dots are
+// generated client-side: category counts come from the region's percentages ×
+// its population / total votes, then placed by rejection-sampling inside the
+// polygon. dots-per-dot adapts to the view so total dots stay ~40k.
+const DOT_RACE = [
+  { prop: 'pct_white',    color: [70, 130, 200],  label: 'White' },
+  { prop: 'pct_black',    color: [60, 180, 95],   label: 'Black' },
+  { prop: 'pct_hispanic', color: [240, 160, 40],  label: 'Hispanic' },
+  { prop: 'pct_asian',    color: [200, 70, 150],  label: 'Asian' },
+];
+const DOT_PARTY = [
+  { key: 'dem', color: [40, 90, 200], label: 'Democratic' },
+  { key: 'gop', color: [210, 50, 45], label: 'Republican' },
+];
+const DOT_OTHER = { color: [150, 150, 150], label: 'Other' };
+
+// Outer rings only (holes ignored — a stray dot in a lake is acceptable).
+function featureOuters(geom) {
+  if (!geom) return [];
+  if (geom.type === 'Polygon') return [geom.coordinates[0]];
+  if (geom.type === 'MultiPolygon') return geom.coordinates.map(p => p[0]);
+  return [];
+}
+function ringsBbox(rings) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const r of rings) for (const [x, y] of r) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return [x0, y0, x1, y1];
+}
+function inRings(x, y, rings) {                 // ray-casting point-in-polygon
+  for (const r of rings) {
+    let inside = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const xi = r[i][0], yi = r[i][1], xj = r[j][0], yj = r[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+    if (inside) return true;
+  }
+  return false;
+}
+function randPoint(rings, bbox) {
+  for (let t = 0; t < 40; t++) {
+    const x = bbox[0] + Math.random() * (bbox[2] - bbox[0]);
+    const y = bbox[1] + Math.random() * (bbox[3] - bbox[1]);
+    if (inRings(x, y, rings)) return [x, y];
+  }
+  return null;                                  // thin sliver — skip this dot
+}
+
+function buildDots() {
+  dotData = [];
+  if (!currentData) return;
+  const party = dotsMode === 'party';
+  const baseOf = p => party ? p.total_votes : p.pop;
+  let total = 0;
+  for (const f of currentData.features) {
+    const b = baseOf(f.properties);
+    if (b != null && Number.isFinite(b)) total += b;
+  }
+  if (total <= 0) return;                        // e.g. party dots where no votes joined
+  const MAX_DOTS = 40000;
+  dotsPPD = Math.max(party ? 1500 : 2500, Math.ceil(total / MAX_DOTS));
+  for (const f of currentData.features) {
+    const p = f.properties, base = baseOf(p);
+    if (base == null || !Number.isFinite(base) || base <= 0) continue;
+    const rings = featureOuters(f.geometry);
+    if (!rings.length) continue;
+    const bbox = ringsBbox(rings);
+    let cats;                                     // [count, colorRGB] per category
+    if (party) {
+      const dem = base * (p.pct_dem || 0) / 100, gop = base * (p.pct_gop || 0) / 100;
+      cats = [[dem, DOT_PARTY[0].color], [gop, DOT_PARTY[1].color],
+              [Math.max(0, base - dem - gop), DOT_OTHER.color]];
+    } else {
+      let sum = 0; cats = [];
+      for (const c of DOT_RACE) { const n = base * (p[c.prop] || 0) / 100; sum += n; cats.push([n, c.color]); }
+      cats.push([Math.max(0, base - sum), DOT_OTHER.color]);
+    }
+    for (const [cnt, color] of cats) {
+      const n = Math.round(cnt / dotsPPD);
+      for (let i = 0; i < n; i++) { const pt = randPoint(rings, bbox); if (pt) dotData.push({ position: pt, color }); }
+    }
+  }
+}
+
+function dotLayers() {
+  if (!dotsOn || !dotData || !dotData.length) return [];
+  return [new deck.ScatterplotLayer({
+    id: 'dots', data: dotData, getPosition: d => d.position, getFillColor: d => d.color,
+    getRadius: 60, radiusMinPixels: 1, radiusMaxPixels: 3, stroked: false, opacity: 0.75,
+    pickable: false, updateTriggers: { getFillColor: dotsMode },
+  })];
+}
+
+function renderDotLegend() {
+  const el = document.getElementById('dot-legend');
+  if (!el) return;
+  if (!dotsOn || !dotData || !dotData.length) { el.style.display = 'none'; return; }
+  const party = dotsMode === 'party';
+  const cats = party ? [...DOT_PARTY, DOT_OTHER] : [...DOT_RACE, DOT_OTHER];
+  el.innerHTML = `<div class="title">Dot density — ${party ? 'party' : 'race / ethnicity'}</div>` +
+    cats.map(c => `<div class="row"><span class="dotswatch" style="background:rgb(${c.color.join(',')})"></span>${c.label}</div>`).join('') +
+    `<div style="font-size:11px;color:#777;margin-top:4px">1 dot ≈ ${dotsPPD.toLocaleString('en-US')} ${party ? 'votes' : 'people'}</div>`;
+  el.style.display = 'block';   // explicit value (CSS rule on these is display:none)
+}
+
+const dotsBtn = document.getElementById('dots-toggle');
+const dotsModeBtn = document.getElementById('dots-mode');
+dotsBtn.onclick = async () => {
+  dotsOn = !dotsOn;
+  dotsBtn.classList.toggle('on', dotsOn);
+  dotsModeBtn.style.display = dotsOn ? '' : 'none';
+  await ensureDeck();
+  if (dotsOn) buildDots(); else dotData = null;
+  refreshDeck();
+  renderDotLegend();
+};
+dotsModeBtn.onclick = async () => {
+  dotsMode = dotsMode === 'race' ? 'party' : 'race';
+  dotsModeBtn.textContent = dotsMode === 'race' ? 'By party' : 'By race';
+  await ensureDeck();
+  buildDots();
+  refreshDeck();
+  renderDotLegend();
+};
+
+// ---- ④ Animated hurricane tracks ------------------------------------------
+// Sweep a whole hurricane season's clock with a deck.gl TripsLayer: each storm's
+// best-track draws as a fading "comet" that moves in chronological order,
+// colored by the storm's peak Saffir-Simpson category. Data: /api/hurricanes.
+const HURRI_CATS = [
+  { color: [150, 170, 180], label: 'TD' },
+  { color: [90, 200, 160],  label: 'TS' },
+  { color: [255, 220, 80],  label: 'Cat 1' },
+  { color: [255, 170, 40],  label: 'Cat 2' },
+  { color: [255, 100, 40],  label: 'Cat 3' },
+  { color: [230, 40, 40],   label: 'Cat 4' },
+  { color: [180, 30, 120],  label: 'Cat 5' },
+];
+const HURRI_DURATION = 22;   // seconds to sweep a full season at 60fps
+
+// The storms to draw: the whole season, or just one when a storm is picked.
+function hurriSet() {
+  if (!hurriStorms) return [];
+  return hurriPick ? hurriStorms.filter(s => s.storm_id === hurriPick) : hurriStorms;
+}
+
+// Storms "live" at the current clock time, each at its interpolated position —
+// used to float a name label on the moving storm so you can tell them apart.
+function hurriActive() {
+  const out = [];
+  for (const s of hurriSet()) {
+    const tr = s.track, t0 = tr[0][2], t1 = tr[tr.length - 1][2];
+    if (hurriTime < t0 || hurriTime > t1 + 120) continue;   // active (+5d so the name lingers as it dissipates)
+    let pos;
+    if (hurriTime >= t1) pos = [tr[tr.length - 1][0], tr[tr.length - 1][1]];
+    else {
+      let i = 0; while (i < tr.length - 1 && tr[i + 1][2] < hurriTime) i++;
+      const a = tr[i], b = tr[i + 1] || a, span = (b[2] - a[2]) || 1;
+      const f = Math.max(0, Math.min(1, (hurriTime - a[2]) / span));
+      pos = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+    }
+    out.push({ name: s.name, pos, color: HURRI_CATS[s.max_cat].color });
+  }
+  return out;
+}
+
+function hurricaneLayers() {
+  if (!hurriOn || !hurriStorms || !hurriStorms.length) return [];
+  return [
+    // Persistent faint full track underneath, so the path is always visible even
+    // between animation sweeps (the comet on top shows the live position).
+    new deck.PathLayer({
+      id: 'hurri-base', data: hurriSet(),
+      getPath: s => s.track.map(p => [p[0], p[1]]),
+      getColor: [110, 110, 120, 90], getWidth: 1.5, widthMinPixels: 1, widthMaxPixels: 3,
+      capRounded: true, jointRounded: true, parameters: { depthTest: false },
+      updateTriggers: { getPath: hurriPick },
+    }),
+    new deck.TripsLayer({
+      id: 'hurri', data: hurriSet(),
+      getPath: s => s.track.map(p => [p[0], p[1]]),
+      getTimestamps: s => s.track.map(p => p[2]),
+      // Per-vertex color: each point's own Saffir-Simpson category, so the trail
+      // changes color along the track as the storm strengthens / weakens.
+      getColor: s => s.track.map(p => HURRI_CATS[p[4]].color),
+      currentTime: hurriTime, trailLength: 220,       // ~9 days of visible trail
+      getWidth: 2, widthMinPixels: 2.5, widthMaxPixels: 7,
+      capRounded: true, jointRounded: true, fadeTrail: true, opacity: 0.9,
+      updateTriggers: { getColor: [hurriYear, hurriPick] },
+    }),
+    new deck.TextLayer({
+      id: 'hurri-label', data: hurriActive(),
+      getPosition: d => d.pos, getText: d => d.name, getColor: [25, 25, 25],
+      getSize: 13, sizeUnits: 'pixels', fontWeight: 700,
+      getTextAnchor: 'start', getAlignmentBaseline: 'center', getPixelOffset: [9, 0],
+      background: true, getBackgroundColor: [255, 255, 255, 215], backgroundPadding: [4, 2],
+      parameters: { depthTest: false },
+    }),
+  ];
+}
+
+const hurriBtn = document.getElementById('hurri-toggle');
+const hurriSel = document.getElementById('hurri-year');
+const hurriWrap = document.getElementById('hurri-wrap');
+const hurriHud = document.getElementById('hurri-hud');
+
+function renderHurriCats() {
+  document.getElementById('hurri-cats').innerHTML =
+    '<span style="font-weight:600">Strength:</span>' +
+    HURRI_CATS.map(c => `<span><i style="background:rgb(${c.color.join(',')})"></i>${c.label}</span>`).join('');
+}
+function updateHurriClock() {
+  const d = new Date(Date.UTC(hurriYear, 0, 1) + hurriTime * 3600 * 1000);
+  document.getElementById('hurri-clock').textContent =
+    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' ' + hurriYear;
+}
+function hurriTick() {
+  if (!hurriOn) return;
+  const span = hurriMax - hurriMin || 1;
+  hurriTime += span / (HURRI_DURATION * 60) * hurriSpeed;
+  if (hurriTime > hurriMax + 240) hurriTime = hurriMin;   // loop (small tail so trails fade)
+  updateHurriClock();
+  refreshDeck();
+  hurriRAF = requestAnimationFrame(hurriTick);
+}
+function startHurri() { stopHurri(); hurriRAF = requestAnimationFrame(hurriTick); }
+function stopHurri() { if (hurriRAF) { cancelAnimationFrame(hurriRAF); hurriRAF = null; } }
+
+async function loadHurriSeason(yr) {
+  hurriYear = yr; hurriPick = null;
+  const d = await fetch('/api/hurricanes?year=' + yr).then(r => r.json()).catch(() => null);
+  if (!d || !d.storms) { hurriStorms = []; return; }
+  hurriStorms = d.storms;
+  hurriSeasonMin = hurriMin = d.t_min; hurriSeasonMax = hurriMax = d.t_max; hurriTime = d.t_min;
+  fillStormPicker();
+}
+
+// Fill the storm dropdown for the loaded season (strongest first, with category).
+function fillStormPicker() {
+  const sel = document.getElementById('hurri-storm');
+  sel.innerHTML = '<option value="">All storms</option>' +
+    hurriStorms.map(s => `<option value="${s.storm_id}">${s.name} — ${HURRI_CATS[s.max_cat].label}</option>`).join('');
+  sel.value = '';
+}
+
+// Focus the clock (and map) on the picked storm, or restore the whole season.
+function applyHurriPick() {
+  const set = hurriSet();
+  if (hurriPick && set.length) {
+    const tr = set[0].track;
+    hurriMin = tr[0][2]; hurriMax = tr[tr.length - 1][2];
+    const b = new maplibregl.LngLatBounds();
+    for (const p of tr) b.extend([p[0], p[1]]);
+    // Pad the right side when the chat panel is open so the storm isn't hidden behind it.
+    const chatOpen = document.body.classList.contains('chat-open');
+    if (!b.isEmpty()) map.fitBounds(b, {
+      padding: { top: 70, bottom: 110, left: 60, right: chatOpen ? 420 : 60 }, duration: 600 });
+  } else {
+    hurriMin = hurriSeasonMin; hurriMax = hurriSeasonMax;
+  }
+  hurriTime = hurriMin;
+  if (hurriOn) startHurri();
+  refreshDeck();
+}
+
+hurriBtn.onclick = async () => {
+  hurriOn = !hurriOn;
+  hurriBtn.classList.toggle('on', hurriOn);
+  hurriWrap.style.display = hurriOn ? '' : 'none';
+  hurriHud.style.display = hurriOn ? 'block' : 'none';   // CSS rule is display:none, so set explicitly
+  if (hurriOn) {
+    await ensureDeck();
+    if (!hurriSel.options.length) {
+      const yrs = await fetch('/api/hurricane_years').then(r => r.json());
+      hurriSel.innerHTML = yrs.map(y => `<option value="${y}">${y}</option>`).join('');
+    }
+    renderHurriCats();
+    await loadHurriSeason(+hurriSel.value);
+    startHurri();
+  } else {
+    stopHurri();
+    refreshDeck();
+  }
+};
+hurriSel.onchange = async () => {
+  if (!hurriOn) return;
+  stopHurri();
+  await loadHurriSeason(+hurriSel.value);
+  startHurri();
+};
+document.getElementById('hurri-storm').onchange = e => { hurriPick = e.target.value || null; applyHurriPick(); };
+
+// Called by the chat panel to put a specific storm's track on the map (so "show
+// me Katrina's track" animates it without manual selection). storm = id or name.
+window.showStormTrack = async (year, storm) => {
+  await ensureDeck();
+  if (!hurriOn) {
+    hurriOn = true; hurriBtn.classList.add('on');
+    hurriWrap.style.display = ''; hurriHud.style.display = 'block'; renderHurriCats();
+  }
+  if (!hurriSel.options.length) {
+    const yrs = await fetch('/api/hurricane_years').then(r => r.json());
+    hurriSel.innerHTML = yrs.map(y => `<option value="${y}">${y}</option>`).join('');
+  }
+  hurriSel.value = String(year);
+  await loadHurriSeason(year);
+  const key = String(storm).toLowerCase();
+  const s = (hurriStorms || []).find(s => s.storm_id.toLowerCase() === key)
+         || (hurriStorms || []).find(s => s.name.toLowerCase() === key);
+  if (s) { hurriPick = s.storm_id; document.getElementById('hurri-storm').value = s.storm_id; applyHurriPick(); }
+  else startHurri();
+};
+// Speed multiplier is read live by hurriTick — no need to restart the loop.
+document.getElementById('hurri-speed').onchange = e => { hurriSpeed = +e.target.value; };
+
+// ---- ⑤ Commuting-flow arcs -------------------------------------------------
+// Click a county (with this on) to draw ArcLayer flows of where its residents
+// commute (Outbound) or where its workers live (Inbound). Arc color runs
+// blue→red = residence→workplace; width scales with the number of commuters.
+const commuteBtn = document.getElementById('commute-toggle');
+const commuteDirBtn = document.getElementById('commute-dir');
+
+function commuteLayers() {
+  if (!commuteOn || !commuteData || !commuteData.arcs.length) return [];
+  const arcs = commuteData.arcs, max = Math.max(...arcs.map(a => a.workers));
+  return [new deck.ArcLayer({
+    id: 'commute', data: arcs,
+    getSourcePosition: a => a.from, getTargetPosition: a => a.to,
+    getSourceColor: [30, 120, 200], getTargetColor: [220, 70, 40],
+    getWidth: a => 1.5 + 8 * Math.sqrt(a.workers / max), getHeight: 0.35,
+    pickable: true, updateTriggers: { getWidth: commuteGeoid },
+  })];
+}
+
+function updateCommuteHint() {
+  const el = document.getElementById('commute-hint');
+  if (!commuteOn) { el.style.display = 'none'; return; }
+  el.style.display = 'block';   // explicit value (CSS rule on these is display:none)
+  if (stack[stack.length - 1].level !== 'county') {
+    el.innerHTML = '➹ Drill into a state, then click a county to see its commute flows';
+  } else if (!commuteData) {
+    el.innerHTML = '➹ Click a county to see its commute flows';
+  } else {
+    const d = commuteDir === 'out' ? 'where residents work' : 'where workers live';
+    el.innerHTML = `<strong>${commuteData.name}</strong> — ${d}` +
+      `<div style="font-size:11px;color:#777">blue → red = home → work · width = # commuters</div>`;
+  }
+}
+
+async function selectCommute(geoid) {
+  commuteGeoid = geoid;
+  commuteData = await fetch(`/api/commutes?geoid=${geoid}&dir=${commuteDir}&limit=14`).then(r => r.json()).catch(() => null);
+  await ensureDeck();
+  refreshDeck();
+  updateCommuteHint();
+}
+
+commuteBtn.onclick = async () => {
+  commuteOn = !commuteOn;
+  commuteBtn.classList.toggle('on', commuteOn);
+  if (commuteOn && migrationOn) migrationBtn.click();   // one flow tool armed at a time
+  commuteDirBtn.style.display = commuteOn ? '' : 'none';
+  await ensureDeck();
+  if (!commuteOn) { commuteData = null; commuteGeoid = null; refreshDeck(); }
+  updateCommuteHint();
+};
+commuteDirBtn.onclick = async () => {
+  commuteDir = commuteDir === 'out' ? 'in' : 'out';
+  commuteDirBtn.textContent = commuteDir === 'out' ? 'Outbound' : 'Inbound';
+  if (commuteGeoid) await selectCommute(commuteGeoid);
+};
+
+// ---- Migration-flow arcs (IRS; click a county) ----------------------------
+// Mirrors commutes but for residential moves. Arc green→purple = origin→
+// destination; width scales with households. In = where new residents came from.
+const migrationBtn = document.getElementById('migration-toggle');
+const migrationDirBtn = document.getElementById('migration-dir');
+
+function migrationLayers() {
+  if (!migrationOn || !migrationData || !migrationData.arcs.length) return [];
+  const arcs = migrationData.arcs, max = Math.max(...arcs.map(a => a.n));
+  return [new deck.ArcLayer({
+    id: 'migration', data: arcs,
+    getSourcePosition: a => a.from, getTargetPosition: a => a.to,
+    getSourceColor: [40, 160, 90], getTargetColor: [150, 40, 160],
+    getWidth: a => 1.5 + 8 * Math.sqrt(a.n / max), getHeight: 0.35,
+    pickable: true, updateTriggers: { getWidth: migrationGeoid },
+  })];
+}
+function updateMigrationHint() {
+  const el = document.getElementById('migration-hint');
+  if (!migrationOn) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  if (stack[stack.length - 1].level !== 'county') {
+    el.innerHTML = '⇄ Drill into a state, then click a county to see its migration flows';
+  } else if (!migrationData) {
+    el.innerHTML = '⇄ Click a county to see its migration flows';
+  } else {
+    const d = migrationDir === 'in' ? 'where new residents came from' : 'where movers went';
+    el.innerHTML = `<strong>${migrationData.name}</strong> — ${d}` +
+      `<div style="font-size:11px;color:#777">green → purple = origin → destination · width = households</div>`;
+  }
+}
+async function selectMigration(geoid) {
+  migrationGeoid = geoid;
+  migrationData = await fetch(`/api/migration?geoid=${geoid}&dir=${migrationDir}&limit=14`).then(r => r.json()).catch(() => null);
+  await ensureDeck();
+  refreshDeck();
+  updateMigrationHint();
+}
+migrationBtn.onclick = async () => {
+  migrationOn = !migrationOn;
+  migrationBtn.classList.toggle('on', migrationOn);
+  if (migrationOn && commuteOn) commuteBtn.click();   // one flow tool armed at a time
+  migrationDirBtn.style.display = migrationOn ? '' : 'none';
+  await ensureDeck();
+  if (!migrationOn) { migrationData = null; migrationGeoid = null; refreshDeck(); }
+  updateMigrationHint();
+};
+migrationDirBtn.onclick = async () => {
+  migrationDir = migrationDir === 'in' ? 'out' : 'in';
+  migrationDirBtn.textContent = migrationDir === 'in' ? 'Inbound' : 'Outbound';
+  if (migrationGeoid) await selectMigration(migrationGeoid);
+};
+
+// ---- Earthquakes (USGS M4.5+ since 2000) -----------------------------------
+// Point overlay colored AND sized by magnitude (the seismic map of the US).
+const EQ_BINS = [   // upper bound (exclusive) -> color + legend radius (px)
+  { max: 5, color: [255, 221, 120], label: 'M4.5–5', r: 4 },
+  { max: 6, color: [254, 178, 76], label: 'M5–6', r: 6 },
+  { max: 7, color: [253, 120, 60], label: 'M6–7', r: 9 },
+  { max: 8, color: [227, 50, 40], label: 'M7–8', r: 13 },
+  { max: Infinity, color: [150, 20, 90], label: 'M8+', r: 18 },
+];
+const quakeBin = m => EQ_BINS.find(b => m < b.max) || EQ_BINS[EQ_BINS.length - 1];
+const quakeRadius = m => 2 + Math.pow(Math.max(0, m - 3.5), 1.8);   // emphasise big quakes
+
+const quakeBtn = document.getElementById('quake-toggle');
+const quakeWrap = document.getElementById('quake-wrap');
+
+function quakeLayers() {
+  if (!quakeOn || !quakeData || !quakeData.features.length) return [];
+  return [new deck.ScatterplotLayer({
+    id: 'quake', data: quakeData.features,
+    getPosition: f => f.geometry.coordinates,
+    getRadius: f => quakeRadius(f.properties.mag), radiusUnits: 'pixels',
+    radiusMinPixels: 2, radiusMaxPixels: 26,
+    getFillColor: f => quakeBin(f.properties.mag).color, opacity: 0.72,
+    stroked: true, getLineColor: [80, 0, 0, 120], lineWidthMinPixels: 0.4,
+    pickable: true, updateTriggers: { getFillColor: quakeMinMag, getRadius: quakeMinMag },
+  })];
+}
+
+function renderQuakeLegend() {
+  const el = document.getElementById('quake-legend');
+  if (!quakeOn || !quakeData) { el.style.display = 'none'; return; }
+  el.innerHTML = '<div class="title">Earthquake magnitude</div>' +
+    EQ_BINS.map(b => {
+      const d = 2 * b.r;
+      return `<div class="row"><span class="dot" style="width:${d}px;height:${d}px;background:rgb(${b.color.join(',')})"></span>${b.label}</div>`;
+    }).join('') +
+    `<div style="font-size:11px;color:#777;margin-top:4px">${quakeData.features.length.toLocaleString('en-US')} quakes · USGS, since 2000</div>`;
+  el.style.display = 'block';
+}
+
+async function loadQuakes() {
+  quakeData = await fetch('/api/earthquakes?minmag=' + quakeMinMag).then(r => r.json()).catch(() => null);
+}
+
+quakeBtn.onclick = async () => {
+  quakeOn = !quakeOn;
+  quakeBtn.classList.toggle('on', quakeOn);
+  quakeWrap.style.display = quakeOn ? '' : 'none';
+  await ensureDeck();
+  if (quakeOn) await loadQuakes(); else quakeData = null;
+  refreshDeck();
+  renderQuakeLegend();
+};
+document.getElementById('quake-mag').onchange = async e => {
+  quakeMinMag = +e.target.value;
+  if (quakeOn) { await loadQuakes(); refreshDeck(); renderQuakeLegend(); }
+};
+
+// ---- Tornadoes (NOAA SPC tracks by year) ----------------------------------
+// Each tornado is a start→end track colored by (E)F scale. "Play year" sweeps a
+// Jan→Dec clock, accumulating tornadoes as they occur — the season fills up.
+const EF_COLORS = [[120, 190, 120], [250, 220, 70], [250, 160, 40], [240, 90, 40], [200, 30, 30], [150, 20, 90]];
+const EF_UNK = [170, 170, 170];
+const efColor = m => (m >= 0 && m <= 5) ? EF_COLORS[m] : EF_UNK;
+const efRadius = m => 2 + (m >= 0 ? m : 0) * 2;
+const TORNADO_CATS = [...EF_COLORS.map((c, i) => ({ c, l: 'EF' + i })), { c: EF_UNK, l: '?' }];
+
+const tornadoBtn = document.getElementById('tornado-toggle');
+const tornadoWrap = document.getElementById('tornado-wrap');
+const tornadoSel = document.getElementById('tornado-year');
+const tornadoPlayBtn = document.getElementById('tornado-play');
+const tornadoHud = document.getElementById('tornado-hud');
+
+function tornadoLayers() {
+  if (!tornadoOn || !tornadoData) return [];
+  const vis = tornadoPlaying ? tornadoData.tors.filter(t => t.t <= tornadoTime) : tornadoData.tors;
+  return [
+    new deck.PathLayer({
+      id: 'tornado-path', data: vis.filter(t => t.path.length > 1),
+      getPath: t => t.path, getColor: t => efColor(t.m), getWidth: t => 2 + (t.m >= 0 ? t.m : 0),
+      widthMinPixels: 1.5, widthMaxPixels: 6, capRounded: true, pickable: true,
+      updateTriggers: { getColor: tornadoYear },
+    }),
+    new deck.ScatterplotLayer({
+      id: 'tornado-dot', data: vis, getPosition: t => t.path[0],
+      getRadius: t => efRadius(t.m), radiusUnits: 'pixels', radiusMinPixels: 1.5, radiusMaxPixels: 10,
+      getFillColor: t => efColor(t.m), opacity: 0.9, stroked: false, pickable: true,
+      updateTriggers: { getFillColor: tornadoYear },
+    }),
+  ];
+}
+function renderTornadoCats() {
+  document.getElementById('tornado-cats').innerHTML = '<span style="font-weight:600">Strength:</span>' +
+    TORNADO_CATS.map(c => `<span><i style="background:rgb(${c.c.join(',')})"></i>${c.l}</span>`).join('');
+}
+function updateTornadoClock() {
+  const d = new Date(Date.UTC(tornadoYear, 0, 1) + tornadoTime * 3600 * 1000);
+  document.getElementById('tornado-clock').textContent =
+    d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ' ' + tornadoYear;
+}
+function tornadoTick() {
+  if (!tornadoPlaying) return;
+  const span = (tornadoData.t_max - tornadoData.t_min) || 1;
+  tornadoTime += span / (18 * 60) * tornadoSpeed;
+  if (tornadoTime > tornadoData.t_max + 150) tornadoTime = tornadoData.t_min;   // loop
+  updateTornadoClock();
+  refreshDeck();
+  tornadoRAF = requestAnimationFrame(tornadoTick);
+}
+function startTornadoPlay() {
+  if (!tornadoData) return;
+  tornadoPlaying = true; tornadoPlayBtn.classList.add('on'); tornadoPlayBtn.textContent = '❚❚ Pause';
+  tornadoTime = tornadoData.t_min; tornadoHud.style.display = 'block'; renderTornadoCats(); updateTornadoClock();
+  if (tornadoRAF) cancelAnimationFrame(tornadoRAF);
+  tornadoRAF = requestAnimationFrame(tornadoTick);
+}
+function stopTornadoPlay() {
+  tornadoPlaying = false; tornadoPlayBtn.classList.remove('on'); tornadoPlayBtn.textContent = '▶ Play year';
+  if (tornadoRAF) { cancelAnimationFrame(tornadoRAF); tornadoRAF = null; }
+  if (tornadoOn) { document.getElementById('tornado-clock').textContent = tornadoYear; refreshDeck(); }
+}
+async function loadTornadoYear(yr) {
+  tornadoYear = yr;
+  tornadoData = await fetch('/api/tornadoes?year=' + yr).then(r => r.json()).catch(() => null);
+}
+tornadoBtn.onclick = async () => {
+  tornadoOn = !tornadoOn;
+  tornadoBtn.classList.toggle('on', tornadoOn);
+  tornadoWrap.style.display = tornadoOn ? '' : 'none';
+  await ensureDeck();
+  if (tornadoOn) {
+    if (!tornadoSel.options.length) {
+      const yrs = await fetch('/api/tornado_years').then(r => r.json());
+      tornadoSel.innerHTML = yrs.map(y => `<option value="${y}">${y}</option>`).join('');
+    }
+    await loadTornadoYear(+tornadoSel.value);
+    renderTornadoCats(); tornadoHud.style.display = 'block';
+    document.getElementById('tornado-clock').textContent = tornadoSel.value;
+  } else {
+    stopTornadoPlay(); tornadoData = null; tornadoHud.style.display = 'none';
+  }
+  refreshDeck();
+};
+tornadoSel.onchange = async () => {
+  if (!tornadoOn) return;
+  stopTornadoPlay();
+  await loadTornadoYear(+tornadoSel.value);
+  document.getElementById('tornado-clock').textContent = tornadoSel.value;
+  refreshDeck();
+};
+tornadoPlayBtn.onclick = () => { tornadoPlaying ? stopTornadoPlay() : startTornadoPlay(); };
+document.getElementById('tornado-speed').onchange = e => { tornadoSpeed = +e.target.value; };
+
+// ---- Power plants (WRI; point overlay by fuel & capacity) -----------------
+const FUEL_COLORS = {
+  Solar: [250, 200, 40], Gas: [240, 140, 50], Coal: [90, 80, 80], Nuclear: [180, 40, 160],
+  Hydro: [60, 140, 220], Wind: [80, 200, 200], Oil: [150, 90, 50], Biomass: [120, 170, 80],
+  Waste: [120, 170, 80], Geothermal: [220, 70, 40], Cogeneration: [200, 160, 90],
+  Petcoke: [110, 90, 80], Storage: [150, 150, 150], 'Wave and Tidal': [80, 200, 200], Other: [150, 150, 150],
+};
+const fuelColor = f => FUEL_COLORS[f] || [150, 150, 150];
+const PLANT_LEGEND = ['Solar', 'Gas', 'Coal', 'Nuclear', 'Hydro', 'Wind', 'Oil', 'Biomass', 'Geothermal', 'Other'];
+const plantBtn = document.getElementById('plant-toggle');
+const plantWrap = document.getElementById('plant-wrap');
+
+function plantLayers() {
+  if (!plantOn || !plantData || !plantData.features.length) return [];
+  return [new deck.ScatterplotLayer({
+    id: 'plant', data: plantData.features, getPosition: f => f.geometry.coordinates,
+    getRadius: f => 2 + Math.sqrt(f.properties.mw || 0) / 6, radiusUnits: 'pixels',
+    radiusMinPixels: 2, radiusMaxPixels: 20, getFillColor: f => fuelColor(f.properties.fuel),
+    opacity: 0.8, stroked: true, getLineColor: [40, 40, 40, 120], lineWidthMinPixels: 0.4,
+    pickable: true, updateTriggers: { getFillColor: plantMinMw },
+  })];
+}
+function renderPlantLegend() {
+  const el = document.getElementById('plant-legend');
+  if (!plantOn || !plantData) { el.style.display = 'none'; return; }
+  el.innerHTML = '<div class="title">Power plant — fuel</div>' +
+    PLANT_LEGEND.map(f => `<div class="row"><span class="dot" style="background:rgb(${fuelColor(f).join(',')})"></span>${f}</div>`).join('') +
+    `<div style="font-size:11px;color:#777;margin-top:4px">${plantData.features.length.toLocaleString('en-US')} plants · dot size = capacity</div>`;
+  el.style.display = 'block';
+}
+async function loadPlants() {
+  plantData = await fetch('/api/powerplants?minmw=' + plantMinMw).then(r => r.json()).catch(() => null);
+}
+plantBtn.onclick = async () => {
+  plantOn = !plantOn;
+  plantBtn.classList.toggle('on', plantOn);
+  plantWrap.style.display = plantOn ? '' : 'none';
+  await ensureDeck();
+  if (plantOn) await loadPlants(); else plantData = null;
+  refreshDeck();
+  renderPlantLegend();
+};
+document.getElementById('plant-mw').onchange = async e => {
+  plantMinMw = +e.target.value;
+  if (plantOn) { await loadPlants(); refreshDeck(); renderPlantLegend(); }
+};
+
+// ---- ① Animated time playback ---------------------------------------------
+// Cycle through the year set that applies to the active metric (census 2013/
+// 2018/2023, or elections 2012-2024), recoloring the 2D map / morphing the 3D
+// extrusion each step. Reuses the year/election merge functions already wired.
+let playing = false, playIdx = 0;
+const playBtn = document.getElementById('play-btn');
+const playYearEl = document.getElementById('play-year');
+
+function playConfig() {
+  if (metricHasHistory(currentMetric))
+    return { years: YEARS, get: () => currentYear, set: y => { currentYear = y; yearSel.value = y; }, apply: applyYear };
+  if (isElectionMetric(currentMetric))
+    return { years: ELECTION_YEARS, get: () => currentElectionYear, set: y => { currentElectionYear = y; elSel.value = y; }, apply: applyElection };
+  return null;
+}
+
+function stopPlay() {
+  playing = false;
+  if (playBtn) { playBtn.textContent = '▶ Play'; playBtn.classList.remove('on'); }
+  if (playYearEl) playYearEl.style.display = 'none';
+}
+
+async function playLoop(cfg) {
+  while (playing) {
+    const y = cfg.years[playIdx];
+    cfg.set(y);
+    playYearEl.textContent = y;
+    playYearEl.style.display = 'block';
+    await cfg.apply();
+    playIdx = (playIdx + 1) % cfg.years.length;
+    await new Promise(r => setTimeout(r, 1800));
+  }
+}
+
+playBtn.onclick = () => {
+  if (playing) { stopPlay(); return; }
+  const cfg = playConfig();
+  if (!cfg || !HISTORY_LEVELS.includes(stack[stack.length - 1].level)) return;
+  playing = true;
+  playBtn.textContent = '⏸ Pause';
+  playBtn.classList.add('on');
+  playIdx = Math.max(0, cfg.years.indexOf(cfg.get()));
+  playLoop(cfg);
+};
+
+// ---- Boot ------------------------------------------------------------------
+map.on('load', async () => {
+  await load();
+  // Seed insets from the national states data (currentData at root).
+  if (atRoot() && currentData) insets.forEach(ins => ins.setFromStates(currentData));
+  applyMetric();
+});
+</script>
+<script src="chat.js"></script>
+</body>
+</html>
